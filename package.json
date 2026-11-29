@@ -1,0 +1,1 @@
+{"name":"familyhood-by-sitestyles","private":true,"type":"module","scripts":{"dev":"node server.mjs","start":"node server.mjs"},"dependencies":{"web-push":"^4.0.0"}}
