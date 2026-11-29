@@ -1,4 +1,4 @@
-const cacheName='familyhood-shell-v1';
+const cacheName='familyhood-shell-v2';
 const shell=['/','/style.css','/app.js','/catalog.js','/manifest.webmanifest','/art/icon192.png','/art/icon512.png','/art/hero.webp','/art/event.webp','/art/memories.webp'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)).then(()=>self.skipWaiting()));
@@ -21,7 +21,7 @@ self.addEventListener('fetch',event=>{
 });
 self.addEventListener('push',event=>{
  const data=event.data?.json()||{};
- event.waitUntil(self.registration.showNotification(data.title||'Familyhood',{icon:'/art/icon192.png',data:{url:data.url||'/'}}));
+ event.waitUntil(self.registration.showNotification(data.title||'Familyhood',{icon:'/art/icon192.png',tag:data.tag,data:{url:data.url||'/'}}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();

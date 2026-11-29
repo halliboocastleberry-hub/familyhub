@@ -1,1 +1,1 @@
-{"name":"familyhood-by-sitestyles","private":true,"type":"module","scripts":{"dev":"node server.mjs","start":"node server.mjs"},"dependencies":{"web-push":"^4.0.0"}}
+{"name":"familyhood-by-sitestyles","private":true,"type":"module","scripts":{"dev":"node server.mjs","start":"node server.mjs","test:worker":"node --test test/worker.test.mjs"},"dependencies":{"@block65/webcrypto-web-push":"^2.0.0","web-push":"^4.0.0"},"devDependencies":{"wrangler":"^4.169.0"}}

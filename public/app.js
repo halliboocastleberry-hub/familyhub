@@ -78,14 +78,32 @@ async function load(){
  if(incomingThread){const item=items('thread').find(item=>item.id===incomingThread);if(item){thread=item.id;chat=item.value;render();}}
  if(auth.user){incomingSpace=null;incomingThread=null;}
 }
+let circleTag, refreshSequence=0, pollPending=false, lastSync=0;
 async function refresh(quiet=false){
- const selected=active;
- const next=selected?await api('circles/'+selected):null;
- if(selected!==active)return;
- const changed=JSON.stringify(circle)!==JSON.stringify(next);
- if(quiet&&(!changed||$('dialog').open||document.activeElement.closest('form')))return;
+ const busy=()=>$('dialog').open||document.activeElement?.closest('form')||[...document.querySelectorAll('video')].some(video=>!video.paused);
+ if(quiet&&(!active||document.hidden||busy()||pollPending))return;
+ const selected=active, sequence=++refreshSequence;
+ let next=null, tag=null;
+ if(selected){
+  const previous=quiet&&circleTag?.id===selected?circleTag.value:null;
+  if(quiet)pollPending=true;
+  try{
+   const response=await fetch('/api/circles/'+selected,previous?{headers:{'If-None-Match':previous}}:{});
+   if(response.status===304){lastSync=Date.now();return;}
+   next=await response.json();
+   if(!response.ok)throw Error(next.error||'Unable to refresh the circle.');
+   tag=response.headers.get('ETag');
+  }finally{if(quiet)pollPending=false;}
+ }
+ if(selected!==active||sequence!==refreshSequence||quiet&&busy())return;
+ const changed=tag?tag!==circleTag?.value:JSON.stringify(circle)!==JSON.stringify(next);
+ circleTag=tag?{id:selected,value:tag}:null;
+ lastSync=Date.now();
  circle=next;
- render();
+ if(!quiet||changed)render();
+}
+function recordMissyUsage(feature){
+ if(auth.missyUsage)api('missy/usage',{feature}).catch(()=>{});
 }
 async function write(kind,data){
  if(!active)throw Error('Choose a family space.');
@@ -339,7 +357,7 @@ async function action(key,value){
  if(key==='more-games'){moreGames=!moreGames;return render();}
  if(key==='missy')return missy();
  if(key==='missy-mode'){missyMode=value;return missy();}
- if(key==='prompt')return missy(Number(value));
+ if(key==='prompt'){recordMissyUsage('suggestion');return missy(Number(value));}
  if(key==='missy-share')return panel('Share a Missy suggestion',form('suggestion',field('text','Suggestion to share',{value}),'Share with circle'));
  if(key==='idea')return ideaPanel(value);
  if(key==='interest'){const item=own('interest',value);await write('interest',{key:value,remove:!!item});return ideaPanel(value);}
@@ -423,6 +441,7 @@ async function push(enable){
  if(!registration?.active)throw Error('Reload the app before enabling notifications.');
  let subscription=await registration.pushManager.getSubscription();
  if(enable){
+  if(!auth.pushKey)throw Error('Push notifications are awaiting configuration.');
   if(await Notification.requestPermission()!=='granted')throw Error('Browser notification permission is off.');
   const encoded=auth.pushKey.replace(/-/g,'+').replace(/_/g,'/');
   const key=Uint8Array.from(atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'=')),c=>c.charCodeAt(0));
@@ -497,6 +516,7 @@ async function submit(formElement){
   case 'clarify':{
    const note=get('text');
    if(!note)throw Error('Enter what you’d like to clarify.');
+   recordMissyUsage('clarification');
    panel('Review your private draft',form('message',`<label>Draft<textarea class="field" name="text" required>${esc('Hey, I’d like to make sure I understood you. Could we talk about this? '+note)}</textarea></label>`,'Approve and send to this chat')+'<p class="notice">The draft stays here until you approve and send it.</p>');
    return;
   }
@@ -534,4 +554,10 @@ document.addEventListener('submit',async event=>{
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
 load().catch(error=>{render();notice(error.message);});
-setInterval(()=>{if(active&&!document.hidden)refresh(true).catch(()=>{});},5000);
+function syncIfDue(){
+ const interval=tab==='tap-in'?20000:60000;
+ if(Date.now()-lastSync>=interval)refresh(true).catch(()=>{});
+}
+setInterval(syncIfDue,10000);
+document.addEventListener('visibilitychange',syncIfDue);
+window.addEventListener('focus',syncIfDue);

@@ -22,3 +22,7 @@ Missy uses built-in suggestions. Schedule Up can export an event to a calendar, 
 ## Production container
 
 Build the Node.js image with `docker build -t familyhood .`. Mount a persistent volume at `/app/data` and configure `FAMILYHOOD_OWNER_INVITE` as a secret in the host. The image disables sample accounts by default. Use one replica with persistent disk for the SQLite database and back up that disk. The mounted directory must be writable by UID 1000. Direct the host's HTTPS proxy to port 4173 and configure it to set the forwarded protocol and host headers. Provide a valid `FAMILYHOOD_PUSH_CONTACT` for push notifications. Validate sign-in and invitation redemption on the HTTPS URL before inviting family.
+
+## Cloudflare Workers
+
+For the Workers, D1, R2 and Cron Trigger deployment and local preview, see [Cloudflare setup](cloudflare/README.md).

@@ -8,7 +8,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev && mkdir /app/data && chown node:node /app/data
-COPY --chown=node:node server.mjs ./
+COPY --chown=node:node server.mjs item-rules.mjs ./
 COPY --chown=node:node public ./public
 
 USER node

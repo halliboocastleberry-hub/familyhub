@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "familyhood-by-sitestyles-staging",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-08-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "vars": { "FAMILYHOOD_GATE": "required", "FAMILYHOOD_DEMO": "0" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "familyhood-staging", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "./cloudflare/migrations" }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "familyhood-staging-private-media" }],
+  "triggers": { "crons": ["*/5 * * * *"] }
+}
