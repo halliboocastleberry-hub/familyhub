@@ -8,7 +8,7 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
- if(event.request.method!=='GET'||url.origin!==location.origin||url.pathname.startsWith('/api/'))return;
+ if(event.request.method!=='GET'||url.origin!==location.origin||!shell.includes(url.pathname)||url.search)return;
  event.respondWith(fetch(event.request).then(async response=>{
   if(response.ok){const cache=await caches.open(cacheName);await cache.put(event.request,response.clone());}
   return response;

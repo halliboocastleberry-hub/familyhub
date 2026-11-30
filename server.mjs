@@ -63,9 +63,9 @@ function visible(item,user){
  if(item.data.source && !visible(getItem(item.data.source),user)) return false;
  return true;
 }
-const kinds=new Set(['suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message']);
+const kinds=new Set(['suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
 const mine=new Set(['interest','vote','response','birthday','strength','reminder']);
-const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match']);
+const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match','spotlight']);
 const lengths={'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
 const responseChoices=['In','Out','Maybe','Covered','Need babysitter','Can watch kids','Need ride','Can drive','Extra seats','Pick me up','Working','Get off late','Can leave early','Budget concerns','Remind me later'];
 const expressions=['Hug','Proud of you','Thinking of you','Miss you','No hard feelings','Let’s talk'];
@@ -80,7 +80,10 @@ function target(circle,key,user,kinds){
 }
 function itemData(circle, user, kind, input, existing){
  const result={text:clean(input.text,lengths[kind]||120),key:clean(input.key),value:clean(input.value,240)};
- if(kind in lengths && !(kind==='match'&&existing)) ensure(result.text || (['message','feed'].includes(kind)&&input.media),400,'Enter a message or description.');
+ if(kind in lengths && !(kind==='match'&&existing)) ensure(result.text || (['message','feed','memory'].includes(kind)&&input.media),400,'Enter a message or description.');
+ if(kind==='spotlight')ensure(circle.owner===user&&['gladdean','granddad','banner'].includes(result.key),403,'Only the circle owner can change the spotlight.');
+ if(kind==='slideshow'||kind==='spotlight')ensure(input.media?.startsWith('data:image/'),400,'Choose a photo.');
+ if(kind==='milestone'||kind==='calendar-event')ensure(result.text&&date(result.value),400,'Enter a date and title.');
  if(input.audience){ensure(Array.isArray(input.audience) && input.audience.length,400,'Choose who can see this.');result.audience=[...new Set(input.audience.map(value=>safeMember(circle,value)))];}
  if(input.thread) result.thread=target(circle,input.thread,user,['thread']).id;
  if(input.source && !['pledge','project-message'].includes(kind)) result.source=target(circle,input.source,user,['feed','message','opportunity']).id;
@@ -281,13 +284,13 @@ async function api(req,res,url){
  const kind=clean(input.kind);
  ensure(kinds.has(kind),400,'Unknown item type.');
  let existing=input.id?target(circle,input.id,user.id,[kind]):null;
- const singleton=mine.has(kind)||['claim','settings','decision','reaction','pin'].includes(kind);
+ const singleton=mine.has(kind)||['claim','settings','decision','reaction','pin','spotlight'].includes(kind);
  const candidates=singleton?all('SELECT * FROM items WHERE circle=? AND kind=? ORDER BY created DESC',circle.id,kind).map(row=>({...row,data:JSON.parse(row.data)})):[];
  if(!existing&&singleton){
    existing=candidates.find(row=>{
      if(kind==='reaction') return row.user===user.id&&row.data.source===input.source;
      if(kind==='pin') return row.data.source===input.source;
-     if(kind==='claim'||kind==='settings'||kind==='decision') return row.data.key===input.key;
+     if(kind==='spotlight'||kind==='claim'||kind==='settings'||kind==='decision') return row.data.key===input.key;
      return row.user===user.id&&row.data.key===clean(input.key)&&(row.data.thread||'')===(input.thread||'');
    });
  }
@@ -305,12 +308,13 @@ async function api(req,res,url){
  const data=itemData(circle,user.id,kind,input,existing);
  if(kind==='claim'&&input.assignee) data.assignee=safeMember(circle,input.assignee);
  if(kind==='claim'&&data.assignee&&data.assignee!==user.id) ensure(circle.owner===user.id||coordinator(circle)===user.id,403,'Only the coordinator can assign contributions.');
+ if(kind==='spotlight'&&data.key==='banner')data.approvedBanner=hash(mimeOf(input.media)[1])==='81e2da008351b041eee7d3606ed2cf6ce7da91f6a01383b91c11b367a46f9b17';
  const key=existing?.id||id(), now=Date.now();
  transaction(()=>{
    if(existing) run('UPDATE items SET data=? WHERE id=?',JSON.stringify(data),key);
    else run('INSERT INTO items VALUES(?,?,?,?,?,?)',key,circle.id,user.id,kind,JSON.stringify(data),now);
    if(input.media){
-     ensure(['feed','memory','message'].includes(kind),400,'Media is unsupported here.');
+     ensure(['feed','memory','message','spotlight','slideshow','calendar-event','milestone'].includes(kind),400,'Media is unsupported here.');
      const [mime,bytes]=mimeOf(input.media);
      run('INSERT INTO assets VALUES(?,?,?,?) ON CONFLICT(item) DO UPDATE SET mime=excluded.mime,contents=excluded.contents',id(),key,mime,bytes);
    }
