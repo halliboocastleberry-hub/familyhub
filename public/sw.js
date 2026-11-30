@@ -1,4 +1,4 @@
-const cacheName='familyhood-shell-v1';
+const cacheName='familyhood-shell-v2-social';
 const shell=['/','/style.css','/app.js','/catalog.js','/manifest.webmanifest','/art/icon192.png','/art/icon512.png','/art/hero.webp','/art/event.webp','/art/memories.webp'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)).then(()=>self.skipWaiting()));

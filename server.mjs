@@ -63,10 +63,10 @@ function visible(item,user){
  if(item.data.source && !visible(getItem(item.data.source),user)) return false;
  return true;
 }
-const kinds=new Set(['suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message']);
+const kinds=new Set(['suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','calendar-event']);
 const mine=new Set(['interest','vote','response','birthday','strength','reminder']);
 const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match']);
-const lengths={'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
+const lengths={'slideshow':160,'calendar-event':160,'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
 const responseChoices=['In','Out','Maybe','Covered','Need babysitter','Can watch kids','Need ride','Can drive','Extra seats','Pick me up','Working','Get off late','Can leave early','Budget concerns','Remind me later'];
 const expressions=['Hug','Proud of you','Thinking of you','Miss you','No hard feelings','Let’s talk'];
 const places=['Munford, Alabama','Atlanta, Georgia','On the Road'];
@@ -122,6 +122,8 @@ function itemData(circle, user, kind, input, existing){
  if(kind==='pin') ensure(circle.owner===user||coordinator(circle)===user,403,'Only the coordinator can pin posts.');
  if(kind==='feed'){result.value=['Update','Milestone','Birth','Health & Prayer','Event'].includes(result.value)?result.value:'Update';}
  if(kind==='memory') ensure(albumTypes.includes(result.value),400,'Choose an album.');
+ if(kind==='calendar-event') ensure(date(result.value),400,'Choose a valid calendar date.');
+ if(kind==='slideshow') ensure(input.media,400,'Select a slideshow photo.');
  if(kind==='birthday'){ensure(date(result.value),400,'Enter a valid birthday.');result.shared=!!input.shared;result.notify=!!input.notify;}
  if(kind==='reminder'){ensure(date(result.value),400,'Choose a reminder date.');result.audience=[user];}
  if(kind==='strength'){ensure(Array.isArray(input.values),400,'Select strengths.');result.values=input.values.map(value=>clean(value,50)).slice(0,24);result.shared=!!input.shared;}
@@ -310,8 +312,9 @@ async function api(req,res,url){
    if(existing) run('UPDATE items SET data=? WHERE id=?',JSON.stringify(data),key);
    else run('INSERT INTO items VALUES(?,?,?,?,?,?)',key,circle.id,user.id,kind,JSON.stringify(data),now);
    if(input.media){
-     ensure(['feed','memory','message'].includes(kind),400,'Media is unsupported here.');
+     ensure(['feed','memory','message','slideshow','calendar-event'].includes(kind),400,'Media is unsupported here.');
      const [mime,bytes]=mimeOf(input.media);
+     if(['slideshow','calendar-event'].includes(kind)) ensure(mime.startsWith('image/'),400,'Choose a supported photo.');
      run('INSERT INTO assets VALUES(?,?,?,?) ON CONFLICT(item) DO UPDATE SET mime=excluded.mime,contents=excluded.contents',id(),key,mime,bytes);
    }
  });

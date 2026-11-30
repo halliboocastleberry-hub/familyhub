@@ -126,18 +126,15 @@ function authForm(){
  return form('auth',`${field('email','Email',{type:'email',extra:'autocomplete="email"'})}${field('password','Password',{type:'password',extra:'minlength="12" maxlength="200" autocomplete="current-password"'})}${field('name','Display name for a new account',{required:false})}${field('invite','Invitation code',{value:initialInvite||'',required:false})}`,initialInvite?'Join family circle':'Sign in');
 }
 function circleForm(){return form('circle',field('name','Space name')+check('joint','Create a joint event space'),'Create space');}
+let slideIndex=0, feedFilter='All', calMonth=new Date();
 function homeView(){
+ const slides=items('slideshow').filter(x=>x.media?.mime.startsWith('image/'));
+ const index=((slideIndex%(slides.length+1))+(slides.length+1))%(slides.length+1);
+ const slide=index?slides[index-1]:null;
  const upcoming=settings('date');
- return `<img class="hero" src="/art/hero.webp" alt="Let’s Make Some Memories!">
- <div class="home-layout"><div>
- <button class="event" type="button" data-action="round:0" aria-label="Current event: ${esc(eventName())}">${eventName()==='Christmas 2026'?'<img src="/art/event.webp" alt="Current Event · Christmas 2026 · Let’s plan something special together!">':`<span class="panel">🎁 Current Event<strong> ${esc(eventName())}</strong></span>`}</button>
- <section class="panel light"><h2>🎯 Action Needed</h2>
- ${row('Vote on the location','round:0','🗳️',own('vote','location')?'Vote saved. Edit your choice.':'')}
- ${row('Pick our activity/theme','round:1','🎉')}
- ${row('Volunteer to bring something','round:5','👥')}
- </section></div><div>
- <section class="panel light"><h2>🗓️ Upcoming</h2>${row(upcoming?eventName():'Family Planning Call','schedule','🗓',upcoming?dateLabel(upcoming):'Date to be confirmed')}</section>
- <section class="panel"><div class="bar spread"><h2>Family Feed</h2>${button('New post','post','chip')}</div>${feedView()}</section></div></div>`;
+ const project=items('venture').find(x=>x.text.toLowerCase().includes('big glat'));
+ const events=items('calendar-event').filter(x=>x.value>=new Date().toLocaleDateString('en-CA')).sort((a,b)=>a.value.localeCompare(b.value));
+ return `<div class="social-layout"><aside class="social-sidebar panel"><h2>Our family</h2>${row('Home','tab:home','⌂')}${row('Family Timeline','tab:home','▤')}${row('Family Chats','tab:tap-in','💬')}${row('Schedule Up','schedule','🗓️')}${row('Votes & Plans','tab:plan','✓')}${row('Idea Room','tab:ideas','💡')}${row('Birthdays','profile','🎂')}${row('Memories','tab:memories','🖼️')}${row('Fun Room','tab:fun','🎮')}${row('Legacy Land','legacy','🌳')}${row('Family settings','menu','⚙')}${row('Ask Missy','missy','✨')}</aside><div class="social-main"><section class="family-slideshow" aria-label="Family slideshow">${slide?`<img src="${esc(slide.media.url)}" alt="${esc(slide.text)}"><div class="slide-copy"><h2>${esc(slide.text)}</h2><p>Shared by ${esc(named(slide.user))}</p></div>`:`<div class="slide-copy"><small>BUILDING OUR FAMILY BUSINESS</small><h2>BIG GLAT</h2><p>BBQ &amp; CATERING</p>${button('View family project',project?'venture:'+project.id:'legacy','button gold')}</div>`}<div class="slide-controls">${button('‹','slide:prev','chip','aria-label="Previous slide"')}<span>${index+1} / ${slides.length+1}</span>${button('›','slide:next','chip','aria-label="Next slide"')}</div></section><section class="quick-actions" aria-label="Quick actions">${[['✏️','Create a post','post'],['📷','Upload photos','post-photo'],['🎬','Share a video','post-video'],['🗓️','Update calendar','schedule'],['📊','Start a vote','round:0'],['🎉','Plan an event','tab:plan'],['🤝','Contribute',project?'venture:'+project.id:'legacy'],['🖼️','Add to slideshow','add-slide']].map(([icon,label,action])=>button(icon+' '+label,action,'button')).join('')}</section><section class="panel timeline"><div class="bar spread"><h2>Family Timeline</h2>${button('Create a post','post','chip')}</div><div class="chips">${['All','Updates','Photos','Videos','Events'].map(x=>chip(x,'feed-filter:'+x,feedFilter===x)).join('')}</div>${feedView()}</section></div><aside class="social-right"><section class="panel spotlight"><h2>♛ Family Spotlight</h2><p><strong>Gladdean &amp; Granddad</strong></p><p>The heart and foundation of our family.</p>${row('Open our legacy albums','tab:memories','🖼️')}${row('Add family memories','album:Tributes','♡')}</section><section class="panel"><h2>Upcoming events</h2>${row(upcoming?eventName():'Family Planning Call','schedule','🗓',upcoming?dateLabel(upcoming):'Date to be confirmed')}${events.slice(0,4).map(x=>row(x.text,'calendar-day:'+x.value,'✦',dateLabel(x.value))).join('')}${button('Open Schedule Up','schedule','button full')}</section><section class="panel"><h2>Legacy Land</h2><p>Build together, at your own pace.</p>${row('Big Glat family project',project?'venture:'+project.id:'legacy','🔥')}${row('Contributions & skills','ventures','🤝')}${row('Our roots & albums','tab:memories','🌳')}</section></aside></div>`;
 }
 const ideaTitle='Pajamas, Pancakes & Presents';
 const paintTitle='Sip & Paint';
@@ -192,9 +189,9 @@ function planView(){
 }
 function feedView(){
  const pinned=new Set(items('pin').map(pin=>pin.source));
- return items('feed').sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id))).map(post=>{
+ return items('feed').filter(p=>feedFilter==='All'||(feedFilter==='Photos'&&p.media?.mime.startsWith('image/'))||(feedFilter==='Videos'&&p.media?.mime.startsWith('video/'))||(feedFilter==='Events'&&p.value==='Event')||(feedFilter==='Updates'&&p.value==='Update')).sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id))||b.created-a.created).map(post=>{
   const reactions=items('reaction').filter(item=>item.source===post.id);
-  return `<article class="panel wrap"><div class="bar spread"><strong>${esc(named(post.user))}</strong><small>${pinned.has(post.id)?'📌 ':''}${esc(post.value)} · ${post.audience?'Selected members':'Circle'}</small></div>
+  return `<article class="panel wrap"><div class="bar spread"><strong>${esc(named(post.user))}</strong><small>${pinned.has(post.id)?'📌 ':''}${esc(post.value)} · ${esc(new Date(post.created).toLocaleString())} · ${post.audience?'Selected members':'Circle'}</small></div>
   <p>${esc(post.text)}</p>${media(post)}
   <div class="chips section">${button('♡ '+reactions.length,'react:'+post.id,'chip')}${button('Comment','comment:'+post.id,'chip')}${button('Save memory','save-memory:'+post.id,'chip')}${manager()?button(pinned.has(post.id)?'Unpin':'Pin','pin:'+post.id,'chip'):''}${post.value==='Event'?button('Plan this event','convert:'+post.id,'chip'):''}</div>
   ${items('comment').filter(item=>item.source===post.id).reverse().map(item=>`<p><strong>${esc(named(item.user))}</strong> ${esc(item.text)}</p>`).join('')}</article>`;
@@ -228,7 +225,7 @@ function funView(){
  return `<div class="games">${games.slice(0,moreGames?games.length:5).map(([name,desc],i)=>i<5?`<button type="button" class="art" data-action="game:${i}"><img src="/art/game${i}.webp" alt="${esc(name)}"></button>`:row(name,'game:'+i,'🎮',desc)).join('')}</div><div class="section">${button(moreGames?'See Fewer Games ⌃':'See More Games ⌄','more-games','chip full')}</div>`;
 }
 function memoriesView(){
- if(!album)return `<div class="mem-layout"><img class="memory-hero" src="/art/memories.webp" alt="A family gathers in front of a lit Christmas tree."><div>${albums.map((name,i)=>row(name,'album:'+name,albumIcons[i])).join('')}</div></div>`;
+ if(!album)return `<div class="mem-layout"><section class="panel"><h2>Our family memories</h2><p>Real photos, videos and stories belong here.</p></section><div>${albums.map((name,i)=>row(name,'album:'+name,albumIcons[i])).join('')}</div></div>`;
  const memories=items('memory').filter(item=>item.value===album);
  return `<div class="bar spread"><h2>${esc(album)}</h2>${button('All memories','album:','chip')}</div>
  <section class="panel">${form('memory',text('text','Memory or caption')+mediaField()+audienceControls(),'Save memory')}</section>
@@ -256,11 +253,18 @@ function profile(){
  panel('Profile & Birthdays',form('profile',field('name','Display name',{value:auth.user.name}),'Save profile')+`<section class="panel"><h3>Birthday settings</h3>${form('birthday',field('date','Birthday',{type:'date',value:birthday?.value})+check('shared','Make my birthday visible to this circle','1',birthday?.shared)+check('notify','Remind me on my birthday','1',birthday?.notify),'Save birthday')}</section>`);
 }
 function schedule(){
- const date=settings('date')||entry('decision','availability')?.value;
- const place=entry('decision','location')?.value;
- panel('Schedule Up',`<section class="panel"><h3>${esc(eventName())}</h3><p>${date?dateLabel(date):'Date to be confirmed'}</p><p>${esc(place||'Location to be confirmed')}</p></section>
- ${manager()?form('schedule',field('name','Event name',{value:eventName()})+field('date','Event date',{type:'date',value:date,required:false}),'Save schedule'):''}
- ${date?button('Add to my calendar','calendar'):''}`);
+ const y=calMonth.getFullYear(),m=calMonth.getMonth(),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate();
+ const fmt=d=>[y,String(m+1).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+ const events=items('calendar-event'),date=settings('date')||entry('decision','availability')?.value,place=entry('decision','location')?.value;
+ const cells=Array.from({length:first+last},(_,i)=>{const d=i-first+1;if(d<1)return '<span></span>';const key=fmt(d),e=events.filter(x=>x.value===key),photo=e.find(x=>x.media?.mime.startsWith('image/'));return `<button class="cal-day" data-action="calendar-day:${key}" aria-label="${esc(dateLabel(key))}, ${e.length} events">${photo?`<img src="${esc(photo.media.url)}" alt="">`:''}<span>${d}</span>${e.length||date===key?`<small>${e.length||1} event${e.length>1?'s':''}</small>`:''}</button>`;}).join('');
+ panel('Schedule Up',`<div class="bar spread">${button('‹','calendar-month:prev','chip')}<h3>${esc(calMonth.toLocaleDateString(undefined,{month:'long',year:'numeric'}))}</h3>${button('›','calendar-month:next','chip')}</div><div class="calendar-grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<small>${x}</small>`).join('')}${cells}</div><p>Tap any date to add an event or photo.</p><section class="panel"><h3>${esc(eventName())}</h3><p>${date?dateLabel(date):'Date to be confirmed'} · ${esc(place||'Location to be confirmed')}</p>${manager()?form('schedule',field('name','Event name',{value:eventName()})+field('date','Event date',{type:'date',value:date,required:false}),'Save family plan'):''}${date?button('Add to my calendar','calendar'):''}</section>`);
+}
+function calendarDay(date){
+ const events=items('calendar-event').filter(x=>x.value===date);
+ panel(dateLabel(date),`${button('Back to calendar','schedule','chip')}${events.map(x=>`<article class="panel"><strong>${esc(x.text)}</strong>${media(x)}<small>${esc(named(x.user))}</small></article>`).join('')}${form('calendar-event',hidden('date',date)+field('text','Event or memory')+friendlyMedia('image/*','Add a photo to this date'),'Save to calendar')}`);
+}
+function friendlyMedia(accept='image/*,video/mp4,video/webm',label='Add photo or video'){
+ return `<label class="upload-tile">📎 ${esc(label)}<input name="media" type="file" accept="${esc(accept)}" class="friendly-file"><small class="file-name">No attachment yet</small></label>`;
 }
 function travel(){
  const place=entry('decision','location')?.value||own('vote','location')?.values[0];
@@ -322,6 +326,14 @@ async function action(key,value){
  if(key==='alerts')return alerts();
  if(key==='profile')return profile();
  if(key==='schedule')return schedule();
+ if(key==='slide'){slideIndex+=value==='next'?1:-1;return render();}
+ if(key==='feed-filter'){feedFilter=value;return render();}
+ if(key==='post-photo')return postPanel('','photo');
+ if(key==='post-video')return postPanel('','video');
+ if(key==='add-slide')return panel('Add to family slideshow',form('slideshow',field('text','Photo caption',{required:false})+friendlyMedia('image/*','Select a family photo'),'Share to slideshow')+'<p>Everyone in this family circle can see this photo.</p>');
+ if(key==='calendar-month'){calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+(value==='next'?1:-1),1);return schedule();}
+ if(key==='calendar-day')return calendarDay(value);
+ if(key==='legacy')return panel('Legacy Land',`<p>Where generations grow together.</p>${row('Big Glat & family ventures','ventures','🔥')}${row('Family history & tributes','tab:memories','🌳')}${row('Contribute skills or resources','ventures','🤝')}${row('Family opportunities','opportunities','✦')}`);
  if(key==='travel')return travel();
  if(key==='ventures')return ventures();
  if(key==='opportunities')return opportunities();
@@ -414,8 +426,9 @@ async function action(key,value){
  if(key==='reshare'){const item=items('opportunity').find(item=>item.id===value);return postPanel(item.text+'\n'+item.value);}
 }
 function hidden(name,value){return `<input type="hidden" name="${name}" value="${esc(value)}">`;}
-function postPanel(value=''){
- panel('New Family Post',form('feed',select('type','Post type',['Update','Milestone','Birth','Health & Prayer','Event'].map(type=>[type,type]))+`<label>Post<textarea class="field" name="text">${esc(value)}</textarea></label>`+mediaField()+audienceControls(),'Share post'));
+function postPanel(value='',mode=''){
+ const accept=mode==='photo'?'image/*':mode==='video'?'video/mp4,video/webm':'image/*,video/mp4,video/webm';
+ panel('Share with your family',`<form data-form="feed" class="social-composer"><textarea class="field" aria-label="Your post" name="text" placeholder="What’s happening with the family?" maxlength="4000">${esc(value)}</textarea><div class="chips post-types">${['Update','Milestone','Birth','Health & Prayer','Event'].map((type,i)=>`<label class="post-type"><input type="radio" name="type" value="${esc(type)}" ${i===0?'checked':''}>${esc(type)}</label>`).join('')}</div>${friendlyMedia(accept,mode==='photo'?'Select a photo':mode==='video'?'Select a video':'Add photo or video')}<details><summary>Sharing privacy</summary>${audienceControls()}</details><button class="button full">Share with family</button></form>`);
 }
 async function push(enable){
  if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))throw Error('Push is unavailable in this browser.');
@@ -485,6 +498,8 @@ async function submit(formElement){
   case 'attachment':
   case 'message':await write('message',{...context(),text:get('text'),media:await file()});break;
   case 'response':await write('response',{...context(),values:data.getAll('value')});break;
+  case 'slideshow':{const photo=await file();if(!photo)throw Error('Select a photo.');await write('slideshow',{text:get('text')||'Family memory',media:photo});slideIndex=1;break;}
+  case 'calendar-event':await write('calendar-event',{text:get('text'),value:get('date'),media:await file()});return calendarDay(get('date'));
   case 'feed':await write('feed',{text:get('text'),value:get('type'),media:await file(),...limit});break;
   case 'comment':await write('comment',{text:get('text'),source:get('source')});break;
   case 'memory':await write('memory',{text:get('text'),value:album,media:await file(),...limit});break;
@@ -512,6 +527,7 @@ async function submit(formElement){
  close();
  notice('Saved.');
 }
+document.addEventListener('change',event=>{const input=event.target;if(input.matches('.friendly-file'))input.closest('label').querySelector('.file-name').textContent=input.files?.[0]?.name||'No attachment yet';});
 document.addEventListener('click',async event=>{
  const target=event.target.closest('[data-action]');
  if(!target||target.disabled)return;
