@@ -63,8 +63,8 @@ function visible(item,user){
  if(item.data.source && !visible(getItem(item.data.source),user)) return false;
  return true;
 }
-const kinds=new Set(['suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
-const mine=new Set(['interest','vote','response','birthday','strength','reminder']);
+const kinds=new Set(['kinship','contact','relative-birthday','suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
+const mine=new Set(['kinship','interest','vote','response','birthday','strength','reminder']);
 const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match','spotlight']);
 const lengths={'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
 const responseChoices=['In','Out','Maybe','Covered','Need babysitter','Can watch kids','Need ride','Can drive','Extra seats','Pick me up','Working','Get off late','Can leave early','Budget concerns','Remind me later'];
@@ -125,6 +125,22 @@ function itemData(circle, user, kind, input, existing){
  if(kind==='pin') ensure(circle.owner===user||coordinator(circle)===user,403,'Only the coordinator can pin posts.');
  if(kind==='feed'){result.value=['Update','Milestone','Birth','Health & Prayer','Event'].includes(result.value)?result.value:'Update';}
  if(kind==='memory') ensure(albumTypes.includes(result.value),400,'Choose an album.');
+ if(kind==='relative-birthday'){
+   ensure(circle.owner===user||coordinator(circle)===user,403,'Only a family organizer can add a relative.');
+   const day=new Date('2000-'+result.value+'T12:00:00Z');
+   ensure(result.text && /^\d{2}-\d{2}$/.test(result.value) && Number.isFinite(day.getTime()) && day.toISOString().slice(5,10)===result.value,400,'Enter a name and valid month and day.');
+ }
+ if(kind==='contact'){
+   result.phone=clean(input.phone,40);
+   result.email=clean(input.email,254);
+   ensure(result.text && (result.phone || result.email),400,'Enter a name and a phone number or email.');
+   ensure(!result.phone || /^[+0-9(). x#-]{3,40}$/i.test(result.phone),400,'Check the phone number.');
+   ensure(!result.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email),400,'Check the email address.');
+ }
+ if(kind==='kinship'){
+   ensure(!result.key && result.text,400,'Describe your place in the family.');
+   if(result.value){safeMember(circle,result.value);ensure(result.value!==user,400,'Choose another family member as parent.');}
+ }
  if(kind==='birthday'){ensure(date(result.value),400,'Enter a valid birthday.');result.shared=!!input.shared;result.notify=!!input.notify;}
  if(kind==='reminder'){ensure(date(result.value),400,'Choose a reminder date.');result.audience=[user];}
  if(kind==='strength'){ensure(Array.isArray(input.values),400,'Select strengths.');result.values=input.values.map(value=>clean(value,50)).slice(0,24);result.shared=!!input.shared;}
@@ -149,7 +165,7 @@ function coordinator(circle){
  return rows.map(row=>JSON.parse(row.data)).find(data=>data.key==='coordinator')?.value || circle.owner;
 }
 function mimeOf(value){
- const allowed=/^data:(image\/(?:png|jpeg|webp|gif)|video\/(?:mp4|webm));base64,([A-Za-z0-9+/=]+)$/;
+ const allowed=/^data:(image\/(?:png|jpeg|webp|gif)|video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=]+)$/;
  const match=typeof value==='string'&&value.match(allowed);
  ensure(match,400,'Choose a supported photo or video.');
  const bytes=Buffer.from(match[2],'base64');

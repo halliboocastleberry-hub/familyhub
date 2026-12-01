@@ -24,3 +24,6 @@ body{background:radial-gradient(ellipse at 70% 0,#712757 0,transparent 40%),radi
 .timeline article.panel{background:#f4e9f2;color:#2a192c}
 .timeline article.panel .chip{background:#fff5fc;color:#472047}
 @media(min-width:1150px){.social-sidebar nav .side-link{min-height:0;padding:7px 9px}.legacy-person{height:clamp(104px,8.8vw,155px);min-height:0}.legacy-person img{min-height:0;max-height:100%}}
+
+@media(min-width:1100px){.mockup-layout .feed-events{grid-template-columns:minmax(0,2.2fr) minmax(180px,1fr)}}
+.media-editor{margin:12px 0}.media-editor canvas{display:block;margin:auto}.media-editor .chips{margin-top:8px}

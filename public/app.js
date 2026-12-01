@@ -62,10 +62,11 @@ function eventName(){return settings('event')||'Christmas 2026';}
 function dateLabel(value){return new Date(value+'T12:00').toLocaleDateString(undefined,{dateStyle:'medium'});}
 function time(value){return new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
 function media(item){const file=item.media;if(!file)return '';return file.mime.startsWith('image/')?`<img class="media" src="${esc(file.url)}" alt="Family photo">`:`<video class="media" controls preload="metadata" src="${esc(file.url)}"></video>`;}
-const mediaField=()=>field('media','Photo or video',{type:'file',required:false,extra:'accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"'});
+const mediaField=()=>field('media','Photo or video',{type:'file',required:false,extra:'accept="image/*,video/mp4,video/webm,video/quicktime"'});
 function people(excludeSelf=true){return (circle?.members||[]).filter(m=>!excludeSelf||m.id!==auth.user.id).map(m=>[m.id,m.name]);}
 function fileData(file){
  if(!file?.size)return '';
+ const edited=mediaEdits.get(file);if(edited)return edited.toDataURL('image/jpeg',.88);
  if(file.size>8*1024*1024)throw Error('Choose media under 8 MB.');
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the media.'));reader.readAsDataURL(file);});
 }
@@ -116,12 +117,12 @@ function render(){
  const hasCircle=!!circle&&!initialInvite;
  const titles={ideas:'The Idea Room',memories:'Our Family Scrapbook'};
  $('header').className=home?'home':'';
- $('header').innerHTML=home&&hasCircle?`<div class="brand"><span class="brand-icon">♥</span><div><h1>Familyhood</h1><p>by SiteStyles</p></div></div><div class="top-links">${button('Our Family','feed-jump','top-link')}${button('Our Events','schedule','top-link')}${button('Our Memories','scrapbook','top-link')}${button('Our Legacy','legacy','top-link')}</div><div class="top-tools">${button('⌕','search-family','round-icon','aria-label="Search family"')}${button('♧','alerts','round-icon','aria-label="Notifications"')}${button('☏','tab:tap-in','round-icon','aria-label="Family chats"')}${button('☰','menu','round-icon','aria-label="Family menu"')}<span class="preview-name">${esc(auth.user.name)}</span></div>`:!hasCircle?`<h1>Familyhood</h1><p>by SiteStyles</p>`:`${button('‹','tab:home','left','aria-label="Back to Home"')}<span class="icon" aria-hidden="true">${current[2]}</span><h1>${titles[tab]||current[1]}</h1><p>${current[3]}</p>`;
+ $('header').innerHTML=home&&hasCircle?`<div class="brand"><span class="brand-icon">♥</span><div><h1>Familyhood</h1><p>by SiteStyles</p></div></div><div class="top-links">${button('Our Family','directory','top-link')}${button('Our Events','schedule','top-link')}${button('Our Memories','scrapbook','top-link')}${button('Our Legacy','legacy','top-link')}</div><div class="top-tools">${button('⌕','search-family','round-icon','aria-label="Search family"')}${button('♧','alerts','round-icon','aria-label="Notifications"')}${button('☏','tab:tap-in','round-icon','aria-label="Family chats"')}${button('☰','menu','round-icon','aria-label="Family menu"')}<span class="preview-name">${esc(auth.user.name)}</span></div>`:!hasCircle?`<h1>Familyhood</h1><p>by SiteStyles</p>`:`${button('‹','tab:home','left','aria-label="Back to Home"')}<span class="icon" aria-hidden="true">${current[2]}</span><h1>${titles[tab]||current[1]}</h1><p>${current[3]}</p>`;
  $('nav').hidden=!hasCircle;
  $('nav').innerHTML=tabs.map(([key,label,,,shape])=>`<button type="button" data-action="tab:${key}" ${tab===key?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${shape}"/></svg>${label}</button>`).join('');
  $('main').className=home&&hasCircle?'home':'';
  if(!auth.user||initialInvite){$('main').innerHTML=`<section class="panel"><h2>${initialInvite?'Accept your invitation':'Family sign-in'}</h2>${authForm()}${auth.preview?button('Open sample preview','demo','link'):''}</section>`;return;}
- if(!hasCircle){$('main').innerHTML=`<section class="panel"><h2>Set up your circle</h2>${circleForm()}${button('Sign out','logout','link')}</section>`;return;}
+ if(!hasCircle){$('main').innerHTML=`<section class="panel"><h2>My family profile</h2>${form('first-profile',field('name','My name',{value:auth.user.name})+field('family','Family name',{value:'Our Family'}),'Open family profiles')}${button('Sign out','logout','link')}</section>`;return;}
  $('main').innerHTML=({home:homeView,ideas:ideasView,plan:planView,'tap-in':chatView,fun:funView,memories:memoriesView})[tab]();
 }
 function authForm(){
@@ -139,21 +140,33 @@ function dateKey(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0
 function projectRoom(){
  const project=items('venture').find(x=>x.text.toLowerCase().includes('big glat'));
  if(project)return action('venture',project.id);
- panel('Big Glat BBQ & Catering',`<div class="project-intro"><h3>Building our family business</h3><p>A family project inspired by Gladdean and Granddad. Contribute time, equipment, supplies or a pledge.</p><p><strong>bigglatbbq.com</strong> · Website in preparation.</p></div>${form('start-big-glat','<p>Create the project in this family circle.</p>','Start family project')}`);
+ panel('Big Glat BBQ & Catering',`<div class="project-intro"><h3>Building our family business</h3><p>A family project inspired by Gladdean and Granddad. Contribute time, equipment, supplies or a pledge.</p><p><strong>Big Glat BBQ &amp; Catering</strong> · <a href="https://sitestyles.net/big-glat/">Visit Bill’s website</a></p></div>${form('start-big-glat','<p>Create the project in this family circle.</p>','Start family project')}`);
+}
+function familyBirthdays(){
+ const members=items('birthday').filter(x=>x.shared||mine(x)).map(x=>({name:named(x.user),day:x.value.slice(5)}));
+ const relatives=items('relative-birthday').map(x=>({name:x.text,day:x.value}));
+ return members.concat(relatives).sort((a,b)=>a.day.localeCompare(b.day)||a.name.localeCompare(b.name));
 }
 function birthdaysPanel(){
- const all=items('birthday').filter(x=>x.shared||mine(x));panel('Family birthdays',`<p>Celebrate each other.</p>${all.map(x=>`<p>${esc(named(x.user))} · ${dateLabel(x.value)}</p>`).join('')||'<p>No birthdays added yet.</p>'}${button('Add my birthday','profile','button full')}`);
+ const birthdays=familyBirthdays();
+ const months=Array.from({length:12},(_,index)=>new Date(2000,index,1).toLocaleString(undefined,{month:'long'}));
+ const directory=months.map((month,index)=>{
+  const entries=birthdays.filter(x=>Number(x.day.slice(0,2))===index+1);
+  return entries.length ? '<section><h3>'+esc(month)+'</h3>'+entries.map(x=>'<p>'+Number(x.day.slice(3))+' · '+esc(x.name)+'</p>').join('')+'</section>' : '';
+ }).join('');
+ const add=circle.circle.owner===auth.user.id ? form('relative-birthday',field('name','Relative or friend’s name')+field('month','Month (1–12)',{type:'number',extra:'min="1" max="12"'})+field('day','Day',{type:'number',extra:'min="1" max="31"'}),'Add family birthday') : '';
+ panel('Family birthdays',button('My birthday settings','profile','chip')+(directory||'<p>No birthdays added yet.</p>')+add);
 }
 function homeView(){
  const slides=[...items('slideshow'),...items('spotlight').filter(x=>['gladdean','granddad'].includes(x.key)).map(x=>({...x,text:x.key==='gladdean'?'Gladdean':'Granddad'}))].filter(x=>x.media?.mime.startsWith('image/'));
  const index=((slideIndex%(slides.length+1))+(slides.length+1))%(slides.length+1),slide=index?slides[index-1]:null,banner=items('spotlight').find(x=>x.key==='banner');
  const upcoming=settings('date'),project=items('venture').find(x=>x.text.toLowerCase().includes('big glat')),pledges=project?items('pledge').filter(x=>x.source===project.id):[];
  const events=items('calendar-event').filter(x=>x.value>=dateKey(new Date())).sort((a,b)=>a.value.localeCompare(b.value));
- const births=items('birthday').filter(x=>(x.shared||mine(x))&&Number(x.value.slice(5,7))===new Date().getMonth()+1);
- const nav=[['Home','tab:home','⌂'],['Family Feed','feed-jump','▤'],['Family Chats','tab:tap-in','☏'],['Schedule Up','schedule','▦'],['Votes & Plans','tab:plan','☑'],['Events','schedule','✦'],['Birthdays','birthdays','♔'],['Memories','scrapbook','▧'],['Fun Room','tab:fun','◉'],['Skills & Business','ventures','▣'],['Big Glat Project','big-glat','♨'],['Contributions','big-glat','♥'],['Family Library','scrapbook','▤'],['Legacy Land','legacy','♧'],['Settings','menu','⚙']];
+ const births=familyBirthdays().filter(x=>Number(x.day.slice(0,2))===new Date().getMonth()+1);
+ const nav=[['Home','tab:home','⌂'],['Family Profiles','directory','♡'],['Family Tree','tree','♧'],['Phone Book','contacts','☏'],['Family Feed','feed-jump','▤'],['Family Chats','tab:tap-in','☏'],['Schedule Up','schedule','▦'],['Votes & Plans','tab:plan','☑'],['Events','schedule','✦'],['Birthdays','birthdays','♔'],['Memories','scrapbook','▧'],['Fun Room','tab:fun','◉'],['Skills & Business','ventures','▣'],['Big Glat Project','big-glat','♨'],['Contributions','big-glat','♥'],['Family Library','scrapbook','▤'],['Legacy Land','legacy','♧'],['Settings','menu','⚙']];
  const tiles=[['📷','Create a Post','post'],['▧','Upload Photos','post-photo','red'],['▶','Share a Video','post-video','red'],['▦','Update Calendar','schedule'],['▥','Start a Vote','round:0'],['✧','Plan an Event','tab:plan','orange'],['♥','Contribute','big-glat','red'],['▧','Add to Slideshow','add-slide']];
  const eventRow=(name,date,action,icon='▦')=>`<button class="event-line" data-action="${esc(action)}"><span class="event-date">${date?esc(new Date(date+'T12:00').toLocaleDateString('en-US',{month:'short'}).toUpperCase()):'TBD'}<b>${date?esc(date.slice(-2)):'–'}</b></span><span class="event-icon">${icon}</span><span><strong>${esc(name)}</strong><small>${date?esc(dateLabel(date)):'Date to be confirmed'}</small></span><b>›</b></button>`;
- return `<div class="social-layout mockup-layout"><aside class="social-sidebar"><nav aria-label="Family shortcuts">${nav.map(([n,k,i],idx)=>socialNav(n,k,i,idx===0)).join('')}</nav><button class="missy-dock" data-action="missy"><span>🧠</span><span><b>Missy</b><small>Family Assistant</small></span><span>🎙</span></button></aside><div class="social-main"><section class="family-slideshow bbq-banner ${!slide&&banner?.approvedBanner?'original-banner':''}" aria-label="Family slideshow">${slide?`<img src="${esc(slide.media.url)}" alt="${esc(slide.text)}"><div class="slide-copy"><h2>${esc(slide.text)}</h2><p>Shared by ${esc(named(slide.user))}</p></div>`:banner?.media?`<img class="custom-banner" src="${esc(banner.media.url)}" alt="Big Glat BBQ & Catering"><button class="banner-cta" data-action="big-glat">View Project ›</button>`:`<div class="bbq-glow" aria-hidden="true"></div><div class="slide-copy default-bbq"><span class="flame-mark">♨</span><h2>BIG GLAT</h2><p>BARBECUE &amp; CATERING</p><em>Building Our Family Business</em>${button('View Project ›','big-glat','button gold')}</div>`}<div class="slide-controls">${button('‹','slide:prev','chip','aria-label="Previous slide"')}${button('›','slide:next','chip','aria-label="Next slide"')}</div><div class="slide-dots">${Array.from({length:slides.length+1},(_,i)=>`<button data-action="slide-to:${i}" class="${i===index?'selected':''}" aria-label="Slide ${i+1}"></button>`).join('')}</div>${circle.circle.owner===auth.user.id?button('Change banner','spotlight:banner','banner-edit'):''}</section><section class="quick-actions" aria-label="Quick actions">${tiles.map(t=>actionTile(...t)).join('')}</section><div class="feed-events"><section class="panel timeline" id="family-timeline"><div class="bar spread"><h2>▤ Family Feed</h2><div class="chips feed-filters">${['All','Updates','Photos','Videos','Events','Projects'].map(x=>chip(x,'feed-filter:'+x,feedFilter===x)).join('')}</div></div>${feedFilter==='Projects'?`<div class="feed-empty"><h3>Big Glat — Family Project</h3><p>See family ventures and contributions.</p>${button('Open project','big-glat','button gold')}</div>`:feedView()}</section><section class="panel upcoming-card"><div class="bar spread"><h2>▦ Upcoming Events</h2>${button('View All ›','schedule','link')}</div>${events.slice(0,4).map(x=>eventRow(x.text,x.value,'calendar-day:'+x.value)).join('')}${eventRow(upcoming?eventName():'Family planning',upcoming,'schedule','🎄')}${button('＋ Add Event to Schedule Up','schedule','button full calendar-cta')}</section></div></div><aside class="social-right">${legacySpotlight()}<section class="panel birthday-card"><div class="bar spread"><h2>♔ Birthdays This Month</h2>${button('View All ›','birthdays','link')}</div>${births.map(x=>`<div class="birthday-row"><span>🎁</span><strong>${esc(named(x.user))}</strong><span>${esc(x.value.slice(5))}</span></div>`).join('')||'<p class="muted">Add your family birthdays.</p>'}</section><section class="panel project-card"><h2>🔥 Big Glat — Family Project</h2><div class="bar spread"><span>Family contributions</span><b>${pledges.length}</b></div><div class="progress-track"><span style="width:${Math.min(100,pledges.length*10)}%"></span></div><p>Help us launch Big Glat BBQ &amp; Catering!</p>${button('Contribute Now ›','big-glat','button gold full')}</section></aside><section class="project-dock"><h2>Project<br>Quick Access</h2>${[['♨','Big Glat Project','big-glat','red'],['♥','Contributions','big-glat','orange'],['▦','Schedule Up','schedule'],['▧','Scrapbook','scrapbook','green'],['♧','Legacy Land','legacy'],['▤','Family Timeline','timeline','orange'],['♔','Birthdays','birthdays'],['✧','Idea Room','tab:ideas','orange']].map(t=>actionTile(...t)).join('')}</section></div>`;
+ return `<div class="social-layout mockup-layout"><aside class="social-sidebar"><nav aria-label="Family shortcuts">${nav.map(([n,k,i],idx)=>socialNav(n,k,i,idx===0)).join('')}</nav><button class="missy-dock" data-action="missy"><span>🧠</span><span><b>Missy</b><small>Family Assistant</small></span><span>🎙</span></button></aside><div class="social-main"><section class="family-slideshow bbq-banner ${!slide&&banner?.approvedBanner?'original-banner':''}" aria-label="Family slideshow">${slide?`<img src="${esc(slide.media.url)}" alt="${esc(slide.text)}"><div class="slide-copy"><h2>${esc(slide.text)}</h2><p>Shared by ${esc(named(slide.user))}</p></div>`:banner?.media?`<img class="custom-banner" src="${esc(banner.media.url)}" alt="Big Glat BBQ & Catering"><button class="banner-cta" data-action="big-glat">View Project ›</button>`:`<div class="bbq-glow" aria-hidden="true"></div><div class="slide-copy default-bbq"><span class="flame-mark">♨</span><h2>BIG GLAT</h2><p>BARBECUE &amp; CATERING</p><em>Building Our Family Business</em>${button('View Project ›','big-glat','button gold')}</div>`}<div class="slide-controls">${button('‹','slide:prev','chip','aria-label="Previous slide"')}${button('›','slide:next','chip','aria-label="Next slide"')}</div><div class="slide-dots">${Array.from({length:slides.length+1},(_,i)=>`<button data-action="slide-to:${i}" class="${i===index?'selected':''}" aria-label="Slide ${i+1}"></button>`).join('')}</div>${circle.circle.owner===auth.user.id?button('Change banner','spotlight:banner','banner-edit'):''}</section><section class="quick-actions" aria-label="Quick actions">${tiles.map(t=>actionTile(...t)).join('')}</section><div class="feed-events"><section class="panel timeline" id="family-timeline"><div class="bar spread"><h2>▤ Family Feed</h2><div class="chips feed-filters">${['All','Updates','Photos','Videos','Events','Projects'].map(x=>chip(x,'feed-filter:'+x,feedFilter===x)).join('')}</div></div>${feedFilter==='Projects'?`<div class="feed-empty"><h3>Big Glat — Family Project</h3><p>See family ventures and contributions.</p>${button('Open project','big-glat','button gold')}</div>`:feedView()}</section><section class="panel upcoming-card"><div class="bar spread"><h2>▦ Upcoming Events</h2>${button('View All ›','schedule','link')}</div>${events.slice(0,4).map(x=>eventRow(x.text,x.value,'calendar-day:'+x.value)).join('')}${eventRow(upcoming?eventName():'Family planning',upcoming,'schedule','🎄')}${button('＋ Add Event to Schedule Up','schedule','button full calendar-cta')}</section></div></div><aside class="social-right">${legacySpotlight()}<section class="panel birthday-card"><div class="bar spread"><h2>♔ Birthdays This Month</h2>${button('View All ›','birthdays','link')}</div>${births.map(x=>`<div class="birthday-row"><span>🎁</span><strong>${esc(x.name)}</strong><span>${esc(x.day)}</span></div>`).join('')||'<p class="muted">Add your family birthdays.</p>'}</section><section class="panel project-card"><h2>🔥 Big Glat — Family Project</h2><div class="bar spread"><span>Family contributions</span><b>${pledges.length}</b></div><div class="progress-track"><span style="width:${Math.min(100,pledges.length*10)}%"></span></div><p>Help us launch Big Glat BBQ &amp; Catering!</p>${button('Contribute Now ›','big-glat','button gold full')}</section></aside><section class="project-dock"><h2>Project<br>Quick Access</h2>${[['♨','Big Glat Project','big-glat','red'],['♥','Contributions','big-glat','orange'],['▦','Schedule Up','schedule'],['▧','Scrapbook','scrapbook','green'],['♧','Legacy Land','legacy'],['▤','Family Timeline','timeline','orange'],['♔','Birthdays','birthdays'],['✧','Idea Room','tab:ideas','orange']].map(t=>actionTile(...t)).join('')}</section></div>`;
 }
 const ideaTitle='Pajamas, Pancakes & Presents';
 const paintTitle='Sip & Paint';
@@ -210,7 +223,7 @@ function feedView(){
  const pinned=new Set(items('pin').map(pin=>pin.source));
  return items('feed').filter(p=>feedFilter==='All'||(feedFilter==='Photos'&&p.media?.mime.startsWith('image/'))||(feedFilter==='Videos'&&p.media?.mime.startsWith('video/'))||(feedFilter==='Events'&&p.value==='Event')||(feedFilter==='Updates'&&p.value==='Update')).sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id))||b.created-a.created).map(post=>{
   const reactions=items('reaction').filter(item=>item.source===post.id);
-  return `<article class="panel wrap"><div class="bar spread"><strong>${esc(named(post.user))}</strong><small>${pinned.has(post.id)?'📌 ':''}${esc(post.value)} · ${esc(new Date(post.created).toLocaleString())} · ${post.audience?'Selected members':'Circle'}</small></div>
+  return `<article class="panel wrap"><div class="bar spread">${button(named(post.user),'member:'+post.user,'link')}<small>${pinned.has(post.id)?'📌 ':''}${esc(post.value)} · ${esc(new Date(post.created).toLocaleString())} · ${post.audience?'Selected members':'Circle'}</small></div>
   <p>${esc(post.text)}</p>${media(post)}
   <div class="chips section">${button('♡ '+reactions.length,'react:'+post.id,'chip')}${button('Comment','comment:'+post.id,'chip')}${button('Save memory','save-memory:'+post.id,'chip')}${manager()?button(pinned.has(post.id)?'Unpin':'Pin','pin:'+post.id,'chip'):''}${post.value==='Event'?button('Plan this event','convert:'+post.id,'chip'):''}</div>
   ${items('comment').filter(item=>item.source===post.id).reverse().map(item=>`<p><strong>${esc(named(item.user))}</strong> ${esc(item.text)}</p>`).join('')}</article>`;
@@ -235,7 +248,7 @@ function chatView(){
  ${!publicChat||otherTypes.length?`<section class="panel"><h2>${esc(chat)}</h2>${otherTypes.map(item=>row(item.text,'thread:'+item.id,'💬',item.id===thread?'Open':'')).join('')}${button('New chat','new-chat','chip')}</section>`:''}
  ${activeThread?`<p class="muted">${activeThread.members.map(named).map(esc).join(' · ')}</p>`:''}
  ${publicChat||activeThread?`<div class="thread">${visibleMessages.reverse().map(item=>`<article class="bubble ${mine(item)?'mine':''}"><strong>${esc(named(item.user))}</strong> <small>${time(item.created)}</small><p>${esc(item.text)}</p>${media(item)}${item.media?button('Save to Memories','save-memory:'+item.id,'chip'):''}</article>`).join('')||(auth.user.demo&&chat==='Family Chat'&&!thread?sampleChat():'<p class="empty">Start the conversation.</p>')}</div>
- <form class="composer" data-form="message"><input class="field" name="text" aria-label="Message" placeholder="Type a message…" maxlength="2500" required><button class="button">Send</button>${button('＋','attach','chip','aria-label="Attach media"')}</form>
+ <form class="composer" data-form="message"><input class="field" name="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" aria-label="Message" placeholder="Type a message…" maxlength="2500" required>${draftTools()}<button class="button">Send</button>${button('＋','attach','chip','aria-label="Attach media"')}</form>
  <div class="chips section">${button('Quick Responses','responses','chip')}${button('Expressions','expressions','chip')}${button('Lost in Translation','clarify','chip')}${button('Match offers & needs','matches','chip')}</div>`:''}
  ${items('expression').length?`<section class="panel"><h2>Expressions</h2>${items('expression').map(item=>`<p>${esc(named(item.user))} · ${esc(item.text)}</p>`).join('')}</section>`:''}
  ${items('match').map(item=>`<div class="panel"><p>${esc(item.text)} · ${esc(item.accepted?'Confirmed':'Awaiting confirmation')}</p>${!mine(item)&&!item.accepted?button('Confirm match','confirm-match:'+item.id,'chip'):''}</div>`).join('')}`;
@@ -247,7 +260,7 @@ function memoriesView(){
  if(!album)return `<div class="scrapbook-home"><section class="panel scrapbook-title"><h2>Our Family Scrapbook</h2><p>Preserve family photos, videos and stories together.</p></section><div class="scrapbook-grid">${albums.map((name,i)=>{const entries=items('memory').filter(x=>x.value===name),photo=entries.find(x=>x.media?.mime.startsWith('image/'));return `<button class="scrapbook-album" data-action="album:${esc(name)}">${photo?`<img src="${esc(photo.media.url)}" alt="">`:`<span>${albumIcons[i]}</span>`}<strong>${esc(name)}</strong><small>${entries.length} memories</small></button>`;}).join('')}</div></div>`;
  const memories=items('memory').filter(item=>item.value===album);
  return `<div class="bar spread"><h2>${esc(album)}</h2>${button('All memories','album:','chip')}</div>
- <section class="panel">${form('memory',text('text','Memory or caption')+friendlyMedia('image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm','Add photo or video')+audienceControls(),'Save memory')}</section>
+ <section class="panel">${form('memory',text('text','Memory or caption')+friendlyMedia('image/*,video/mp4,video/webm,video/quicktime','Add photo or video')+audienceControls(),'Save memory')}</section>
  ${memories.map(item=>`<article class="panel wrap"><p>${esc(item.text)}</p>${media(item)}${item.source?media(circle.items.find(source=>source.id===item.source)||{}):''}<small>${esc(named(item.user))}</small></article>`).join('')||'<p class="empty">Add the first memory.</p>'}`;
 }
 function audienceControls(){
@@ -268,8 +281,9 @@ function alerts(){
  ${birthdays.length?`<section class="panel"><h3>Shared birthdays</h3>${birthdays.map(item=>`<p>${esc(named(item.user))} · ${new Date(item.value+'T12:00').toLocaleDateString(undefined,{month:'long',day:'numeric'})}</p>`).join('')}</section>`:''}`);
 }
 function profile(){
+ const kin=own('kinship');
  const birthday=own('birthday');
- panel('Profile & Birthdays',form('profile',field('name','Display name',{value:auth.user.name}),'Save profile')+`<section class="panel"><h3>Birthday settings</h3>${form('birthday',field('date','Birthday',{type:'date',value:birthday?.value})+check('shared','Make my birthday visible to this circle','1',birthday?.shared)+check('notify','Remind me on my birthday','1',birthday?.notify),'Save birthday')}</section>`);
+ panel('Profile & Birthdays',form('profile',field('name','Display name',{value:auth.user.name}),'Save profile')+form('kinship',field('relationship','My place in the family',{value:kin?.text,extra:'placeholder="Second grandchild"'})+'<label>Parent in this circle<select name="parent"><option value="">Unlisted</option>'+people().map(([id,name])=>'<option value="'+esc(id)+'" '+(id===kin?.value?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>','Save family connection')+`<section class="panel"><h3>Birthday settings</h3>${form('birthday',field('date','Birthday',{type:'date',value:birthday?.value})+check('shared','Make my birthday visible to this circle','1',birthday?.shared)+check('notify','Remind me on my birthday','1',birthday?.notify),'Save birthday')}</section>`);
 }
 function schedule(){
  const y=calMonth.getFullYear(),m=calMonth.getMonth(),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate();
@@ -339,6 +353,23 @@ function opportunities(){
  ${form('opportunity',text('text','Opportunity and eligibility')+field('date','Date or deadline',{type:'date'})+field('link','Source URL',{type:'url'})+check('approved','I reviewed the source and approve sharing'),'Share opportunity')}`);
 }
 async function action(key,value){
+ if(key==='directory')return panel('Family profiles',circle.members.map(m=>row(m.name,'member:'+m.id,'♡',items('kinship').find(x=>x.user===m.id)?.text)).join('')+button('My profile','profile'));
+ if(key==='member'){
+   const m=circle.members.find(m=>m.id===value);
+   if(m)return panel(m.name,'<p>'+esc(items('kinship').find(x=>x.user===value)?.text||'Family member')+'</p>'+button('Family tree','tree')+(m.id===auth.user.id?button('Edit my profile','profile'):''));
+ }
+ if(key==='tree'){
+   const kin=new Map(items('kinship').map(x=>[x.user,x])),seen=new Set();
+   function branch(m){
+     if(seen.has(m.id))return '';
+     seen.add(m.id);
+     const children=circle.members.filter(n=>kin.get(n.id)?.value===m.id).map(branch).join('');
+     return '<li>'+button(m.name,'member:'+m.id,'link')+' '+esc(kin.get(m.id)?.text||'')+(children?'<ul>'+children+'</ul>':'')+'</li>';
+   }
+   const roots=circle.members.filter(m=>!kin.get(m.id)?.value);
+   return panel('Family tree','<h3>Gladdean &amp; William</h3><ul>'+roots.map(branch).join('')+circle.members.map(branch).join('')+'</ul>'+button('Add my family connection','profile'));
+ }
+ if(key==='contacts')return panel('Family phone book',items('contact').sort((a,b)=>a.text.localeCompare(b.text)).map(x=>'<article><strong>'+esc(x.text)+'</strong> '+(x.phone?'<a href="tel:'+esc(x.phone)+'">'+esc(x.phone)+'</a> ':'')+(x.email?'<a href="mailto:'+esc(x.email)+'">'+esc(x.email)+'</a>':'')+'</article>').join('')+form('contact',field('name','Name')+field('phone','Phone',{type:'tel',required:false})+field('email','Email',{type:'email',required:false}),'Add to family phone book'));
  if(key==='tab')return go(value);
  if(key==='close')return close();
  if(key==='menu')return menu();
@@ -459,8 +490,8 @@ async function action(key,value){
 }
 function hidden(name,value){return `<input type="hidden" name="${name}" value="${esc(value)}">`;}
 function postPanel(value='',mode=''){
- const accept=mode==='photo'?'image/*':mode==='video'?'video/mp4,video/webm':'image/*,video/mp4,video/webm';
- panel('Share with your family',`<form data-form="feed" class="social-composer"><textarea class="field" aria-label="Your post" name="text" placeholder="What’s happening with the family?" maxlength="4000">${esc(value)}</textarea><div class="chips post-types">${['Update','Milestone','Birth','Health & Prayer','Event'].map((type,i)=>`<label class="post-type"><input type="radio" name="type" value="${esc(type)}" ${i===0?'checked':''}>${esc(type)}</label>`).join('')}</div>${friendlyMedia(accept,mode==='photo'?'Select a photo':mode==='video'?'Select a video':'Add photo or video')}<details><summary>Sharing privacy</summary>${audienceControls()}</details><button class="button full">Share with family</button></form>`);
+ const accept=mode==='photo'?'image/*':mode==='video'?'video/mp4,video/webm,video/quicktime':'image/*,video/mp4,video/webm';
+ panel('Share with your family',`<form data-form="feed" class="social-composer"><textarea class="field" spellcheck="true" autocorrect="on" autocapitalize="sentences" aria-label="Your post" name="text" placeholder="What’s happening with the family?" maxlength="4000">${esc(value)}</textarea>${draftTools()}<div class="chips post-types">${['Update','Milestone','Birth','Health & Prayer','Event'].map((type,i)=>`<label class="post-type"><input type="radio" name="type" value="${esc(type)}" ${i===0?'checked':''}>${esc(type)}</label>`).join('')}</div>${friendlyMedia(accept,mode==='photo'?'Select a photo':mode==='video'?'Select a video':'Add photo or video')}<details><summary>Sharing privacy</summary>${audienceControls()}</details><button class="button full">Share with family</button></form>`);
 }
 async function push(enable){
  if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))throw Error('Push is unavailable in this browser.');
@@ -504,7 +535,11 @@ async function submit(formElement){
    else go('home');
    return;
   }
+  case 'first-profile':await api('profile',{name:get('name')});active=(await api('circles',{name:get('family'),joint:false})).id;await load();return action('directory');
+  case 'contact':await write('contact',{text:get('name'),phone:get('phone'),email:get('email')});return action('contacts');
+  case 'kinship':await write('kinship',{text:get('relationship'),value:get('parent')});return action('tree');
   case 'profile':await api('profile',{name:get('name')});await load();break;
+  case 'relative-birthday':await write('relative-birthday',{text:get('name'),value:get('month').padStart(2,'0')+'-'+get('day').padStart(2,'0')});return birthdaysPanel();
   case 'birthday':await write('birthday',{value:get('date'),shared:data.has('shared'),notify:data.has('notify')});break;
   case 'schedule':
    await write('settings',{key:'event',value:get('name')});
@@ -587,3 +622,124 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
 load().catch(error=>{render();notice(error.message);});
 setInterval(()=>{if(active&&!document.hidden)refresh(true).catch(()=>{});},5000);
+
+function draftTools() {
+ return '<div class="draft-tools"><button type="button" class="chip" data-dictate aria-pressed="false">🎙 Dictate</button> <span data-suggestions aria-label="Word suggestions"></span><span role="status" data-voice-status></span></div>';
+}
+
+const draftWords = 'about afternoon album amazing another anyone around barbecue beautiful because birthday bring bringing celebrate celebration children coming congratulations dinner everyone family favorite gathering grandparents happy heading looking memories memory morning pictures please reunion Saturday Sunday thanks Thanksgiving together tomorrow tonight weekend welcome wonderful yesterday'.split(' ');
+document.addEventListener('input', event => {
+ const field = event.target;
+ const box = field.form?.querySelector('[data-suggestions]');
+ if (!box || field.name !== 'text') return;
+ box.replaceChildren();
+ const prefix = field.value.slice(0, field.selectionStart).match(/[a-z]+$/i)?.[0];
+ if (!prefix || prefix.length < 2 || /[a-z]/i.test(field.value.charAt(field.selectionStart))) return;
+ for (const word of draftWords.filter(w => w.startsWith(prefix.toLowerCase()) && w.length > prefix.length).slice(0,3)) {
+  const choice = document.createElement('button');
+  choice.type = 'button';
+  choice.className = 'chip';
+  choice.textContent = word;
+  const end = field.selectionStart;
+  choice.onclick = () => {
+   if (field.value.slice(end-prefix.length,end) !== prefix) return;
+   const completion = word.slice(prefix.length) + ' ';
+   if (field.maxLength >= 0 && field.value.length + completion.length > field.maxLength) return;
+   field.setRangeText(completion,end,end,'end');
+   box.replaceChildren();
+   field.focus();
+  };
+  box.append(choice);
+ }
+});
+
+let activeDictation;
+document.addEventListener('click', event => {
+ const mic = event.target.closest('[data-dictate]');
+ if (!mic) return;
+ const field = mic.form.elements.namedItem('text');
+ const status = mic.parentElement.querySelector('[data-voice-status]');
+ if (activeDictation) { activeDictation.stop(); return; }
+ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+ if (!Recognition) {
+  field.focus();
+  status.textContent = 'Use your keyboard microphone to dictate.';
+  return;
+ }
+ const recognition = new Recognition();
+ recognition.lang = document.documentElement.lang || 'en-US';
+ recognition.onresult = e => {
+  if (!field.isConnected || !mic.isConnected) return;
+  const start = field.selectionStart;
+  const gap = start && !/\s/.test(field.value[start-1]) ? ' ' : '';
+  const spoken = gap + e.results[e.resultIndex][0].transcript;
+  if (field.maxLength >= 0 && field.value.length - (field.selectionEnd-start) + spoken.length > field.maxLength) {
+   status.textContent = 'That phrase exceeds the draft length.';
+   return;
+  }
+  field.setRangeText(spoken,start,field.selectionEnd,'end');
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  status.textContent = 'Draft updated.';
+ };
+ recognition.onerror = () => {status.textContent = 'Dictation unavailable. You can use the keyboard microphone.';};
+ recognition.onend = () => {
+  activeDictation = null;
+  mic.setAttribute('aria-pressed','false');
+  mic.textContent = '🎙 Dictate';
+  if (status.textContent === 'Listening…') status.textContent = '';
+ };
+ try {
+  recognition.start();
+  activeDictation = recognition;
+  mic.textContent = 'Stop dictation';
+  mic.setAttribute('aria-pressed','true');
+  status.textContent = 'Listening…';
+ } catch { status.textContent = 'Microphone unavailable.'; }
+});
+
+// Draft media stays in the browser until the author submits the post.
+const mediaEdits = new WeakMap();
+let previewUrl;
+function releasePreview(){
+ if(previewUrl)URL.revokeObjectURL(previewUrl);
+ previewUrl=null;
+}
+$('dialog').addEventListener('close',releasePreview);
+document.addEventListener('change',event=>{
+ const input=event.target;
+ if(!input.matches('.friendly-file'))return;
+ const label=input.closest('label'), file=input.files[0];
+ label.nextElementSibling?.matches('.media-editor')&&label.nextElementSibling.remove();
+ releasePreview();
+ if(!file)return;
+ const box=document.createElement('section');
+ box.className='media-editor';
+ label.after(box);
+ previewUrl=URL.createObjectURL(file);
+ if(file.type.startsWith('video/')){
+   const video=document.createElement('video');video.controls=true;video.src=previewUrl;
+   video.style.maxWidth='100%';video.playsInline=true;box.append(video);return;
+ }
+ const photo=new Image();photo.src=previewUrl;
+ photo.onerror=()=>{box.textContent='This device could not decode the photo. Choose a JPEG, PNG or WebP copy.';};
+ photo.onload=()=>{
+  if(!box.isConnected)return;
+  box.innerHTML='<canvas style="max-width:100%;max-height:360px"></canvas><div class="chips"><button type="button" class="chip" data-rotate>Rotate</button><label><input type="checkbox" data-square> Square crop</label><label>Filter <select data-filter><option value="none">Original</option><option value="grayscale(1)">Black and white</option><option value="sepia(.8)">Sepia</option></select></label><label>Photo text <input maxlength="90" data-overlay></label></div>';
+  const canvas=box.querySelector('canvas'),ctx=canvas.getContext('2d');
+  let turns=0;
+  function draw(){
+   const square=box.querySelector('[data-square]').checked;
+   const w=square?Math.min(photo.width,photo.height):photo.width,h=square?w:photo.height;
+   const scale=Math.min(1,1920/Math.max(w,h));
+   canvas.width=Math.max(1,Math.round((turns%2?h:w)*scale));canvas.height=Math.max(1,Math.round((turns%2?w:h)*scale));
+   ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(turns*Math.PI/2);
+   ctx.filter=box.querySelector('select').value;
+   ctx.drawImage(photo,(photo.width-w)/2,(photo.height-h)/2,w,h,-w*scale/2,-h*scale/2,w*scale,h*scale);ctx.restore();
+   const caption=box.querySelector('[data-overlay]').value;
+   if(caption){const size=Math.max(12,canvas.width/18);ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.lineWidth=Math.max(2,size/13);ctx.strokeStyle='black';ctx.fillStyle='white';ctx.strokeText(caption,canvas.width/2,canvas.height*.9,canvas.width*.94);ctx.fillText(caption,canvas.width/2,canvas.height*.9,canvas.width*.94);}
+   if(turns||square||caption||box.querySelector('select').value!=='none'||!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)||file.size>8*1024*1024)mediaEdits.set(file,canvas);else mediaEdits.delete(file);
+  }
+  box.querySelector('[data-rotate]').onclick=()=>{turns=(turns+1)%4;draw();};
+  box.oninput=draw;draw();
+ };
+});
