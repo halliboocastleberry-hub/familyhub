@@ -1,3 +1,5 @@
 # Familyhood private beta
 The shared dashboard keeps the larger family feed, upcoming events, birthday preview and project shortcuts. Members can browse profiles, identify a family connection, add contacts, dictate drafts on supported browsers and preview media. The photo editor supports rotation, square crop, filters and a caption overlay.
 Local checks passed at 360, 390, 768 and 1440 pixels, including circle-only media, invitation replay rejection, calendar photos, legacy timeline, contacts, profile connections and draft controls. Physical iPhone and authenticated production checks remain pending. Original family photographs belong only in private circle storage.
+
+Profile photos are circle-scoped. Organizers can view pending invitations and joined members, renew or revoke links, and share privately. Standalone and SiteStyles use their own authentication systems. Live SiteStyles assets matched the deployed Familyhood client; production member-only visual inspection, real iPhone camera-roll checks and real family uploads remain outstanding.

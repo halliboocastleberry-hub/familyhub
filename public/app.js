@@ -223,7 +223,7 @@ function feedView(){
  const pinned=new Set(items('pin').map(pin=>pin.source));
  return items('feed').filter(p=>feedFilter==='All'||(feedFilter==='Photos'&&p.media?.mime.startsWith('image/'))||(feedFilter==='Videos'&&p.media?.mime.startsWith('video/'))||(feedFilter==='Events'&&p.value==='Event')||(feedFilter==='Updates'&&p.value==='Update')).sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id))||b.created-a.created).map(post=>{
   const reactions=items('reaction').filter(item=>item.source===post.id);
-  return `<article class="panel wrap"><div class="bar spread">${button(named(post.user),'member:'+post.user,'link')}<small>${pinned.has(post.id)?'📌 ':''}${esc(post.value)} · ${esc(new Date(post.created).toLocaleString())} · ${post.audience?'Selected members':'Circle'}</small></div>
+  return `<article class="panel wrap"><div class="bar spread"><span>${profilePhoto(post.user)}${button(named(post.user),'member:'+post.user,'link')}</span><small>${pinned.has(post.id)?'📌 ':''}${esc(post.value)} · ${esc(new Date(post.created).toLocaleString())} · ${post.audience?'Selected members':'Circle'}</small></div>
   <p>${esc(post.text)}</p>${media(post)}
   <div class="chips section">${button('♡ '+reactions.length,'react:'+post.id,'chip')}${button('Comment','comment:'+post.id,'chip')}${button('Save memory','save-memory:'+post.id,'chip')}${manager()?button(pinned.has(post.id)?'Unpin':'Pin','pin:'+post.id,'chip'):''}${post.value==='Event'?button('Plan this event','convert:'+post.id,'chip'):''}</div>
   ${items('comment').filter(item=>item.source===post.id).reverse().map(item=>`<p><strong>${esc(named(item.user))}</strong> ${esc(item.text)}</p>`).join('')}</article>`;
@@ -270,7 +270,7 @@ function menu(){
  panel('Familyhood by SiteStyles',`${auth.user.owner?'<a class="button" href="/admin">Return to Owner HQ</a>':''}<section class="panel"><h3>Family spaces</h3>${auth.circles.map(item=>row(item.name,'circle:'+item.id,item.joint?'🎄':'👥',item.id===active?'Current space':'')).join('')}${circleForm()}</section>
  ${auth.user.demo?'<p class="notice">Sample preview. Use fictional information.</p>':''}
  ${row('Family timeline','timeline','♧')}${row('Profile & birthdays','profile','👤')}${row('Schedule Up','schedule','🗓️')}${row('Schedule to Go','travel','📍')}${row('Notifications','alerts','🔔')}${row('Install Familyhood','install','⬇')}${row('Family Ventures','ventures','🤝')}${row('Opportunity Watch','opportunities','🔎')}
- ${circle.circle.owner===auth.user.id&&!auth.user.demo?form('invite',field('email','Invitee email',{type:'email'}),'Create invitation'):''}
+ ${circle.circle.owner===auth.user.id&&!auth.user.demo?row('Family access & invitations','family-access','✉'):''}
  ${auth.user.demo?button('Family sign-in','logout','link'):button('Sign out','logout','link')}`);
 }
 function alerts(){
@@ -280,10 +280,14 @@ function alerts(){
  <section class="panel"><h3>Gentle reminders</h3>${form('reminder',field('text','Reminder')+field('date','Date',{type:'date'}),'Save reminder')}${reminders.map(item=>row(item.text,'remove-reminder:'+item.id,'🔔',dateLabel(item.value)+' · Select to remove')).join('')}</section>
  ${birthdays.length?`<section class="panel"><h3>Shared birthdays</h3>${birthdays.map(item=>`<p>${esc(named(item.user))} · ${new Date(item.value+'T12:00').toLocaleDateString(undefined,{month:'long',day:'numeric'})}</p>`).join('')}</section>`:''}`);
 }
+function profilePhoto(user){
+ const photo=items('profile-photo').find(x=>x.user===user);
+ return photo?.media?'<img src="'+esc(photo.media.url)+'" alt="" width="42" height="42" style="object-fit:cover;border:2px solid #d7a64f;border-radius:50%;vertical-align:middle"> ':'';
+}
 function profile(){
  const kin=own('kinship');
  const birthday=own('birthday');
- panel('Profile & Birthdays',form('profile',field('name','Display name',{value:auth.user.name}),'Save profile')+form('kinship',field('relationship','My place in the family',{value:kin?.text,extra:'placeholder="Second grandchild"'})+'<label>Parent in this circle<select name="parent"><option value="">Unlisted</option>'+people().map(([id,name])=>'<option value="'+esc(id)+'" '+(id===kin?.value?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>','Save family connection')+`<section class="panel"><h3>Birthday settings</h3>${form('birthday',field('date','Birthday',{type:'date',value:birthday?.value})+check('shared','Make my birthday visible to this circle','1',birthday?.shared)+check('notify','Remind me on my birthday','1',birthday?.notify),'Save birthday')}</section>`);
+ panel('Profile & Birthdays',profilePhoto(auth.user.id)+form('profile-photo',friendlyMedia('image/*','Choose my profile photo'),'Save profile photo')+form('profile',field('name','Display name',{value:auth.user.name}),'Save profile')+form('kinship',field('relationship','My place in the family',{value:kin?.text,extra:'placeholder="Second grandchild"'})+'<label>Parent in this circle<select name="parent"><option value="">Unlisted</option>'+people().map(([id,name])=>'<option value="'+esc(id)+'" '+(id===kin?.value?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>','Save family connection')+`<section class="panel"><h3>Birthday settings</h3>${form('birthday',field('date','Birthday',{type:'date',value:birthday?.value})+check('shared','Make my birthday visible to this circle','1',birthday?.shared)+check('notify','Remind me on my birthday','1',birthday?.notify),'Save birthday')}</section>`);
 }
 function schedule(){
  const y=calMonth.getFullYear(),m=calMonth.getMonth(),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate();
@@ -352,11 +356,29 @@ function opportunities(){
  ${items('opportunity').map(item=>`<article class="panel"><p>${esc(item.text)}</p><p>${esc(item.key)}</p><a href="${esc(item.value)}" target="_blank" rel="noopener noreferrer">Source</a><div class="chips section">${button('Convert to plan','convert:'+item.id,'chip')}${button('Reshare','reshare:'+item.id,'chip')}</div></article>`).join('')}
  ${form('opportunity',text('text','Opportunity and eligibility')+field('date','Date or deadline',{type:'date'})+field('link','Source URL',{type:'url'})+check('approved','I reviewed the source and approve sharing'),'Share opportunity')}`);
 }
+async function familyAccess(){
+ const {pending}=await api('circles/'+active+'/invite');
+ return panel('Family access & invitations',form('invite',field('email','Invitee email',{type:'email'}),'Create invitation')+'<h3>Joined family members</h3>'+circle.members.map(m=>row(m.name,'member:'+m.id,'♡')).join('')+'<h3>Pending invitations</h3>'+pending.map(i=>'<article><strong>'+esc(i.email)+'</strong><small> · Expires '+esc(new Date(i.expires).toLocaleDateString())+'</small><div>'+button('New link','renew-invite:'+i.email,'chip')+button('Revoke','revoke-invite:'+i.email,'chip')+'</div></article>').join(''));
+}
+async function issueInvite(email){
+ const item=await api('circles/'+active+'/invite',{email}),url=new URL(location.pathname,location.origin);
+ url.searchParams.set('invite',item.code);
+ panel('Invitation ready','<p>Share privately with '+esc(email)+'. This link expires in seven days.</p>'+field('link','Invitation link',{value:url.href,extra:'readonly'})+button('Copy link','copy-invite')+(navigator.share?button('Share link','share-invite'):'')+button('View invitations','family-access','chip'));
+}
 async function action(key,value){
+ if(key==='family-access')return familyAccess();
+ if(key==='renew-invite')return issueInvite(value);
+ if(key==='revoke-invite'){await api('circles/'+active+'/invite',{email:value,revoke:true});return familyAccess();}
+ if(key==='copy-invite'||key==='share-invite'){
+   const input=$('dialog').querySelector('input[name=link]');if(!input)return;
+   if(key==='share-invite')return navigator.share({title:'Join our family circle',url:input.value});
+   try{await navigator.clipboard.writeText(input.value);notice('Invitation copied.');}catch{input.select();notice('Select Copy to copy this invitation.');}return;
+ }
+
  if(key==='directory')return panel('Family profiles',circle.members.map(m=>row(m.name,'member:'+m.id,'♡',items('kinship').find(x=>x.user===m.id)?.text)).join('')+button('My profile','profile'));
  if(key==='member'){
    const m=circle.members.find(m=>m.id===value);
-   if(m)return panel(m.name,'<p>'+esc(items('kinship').find(x=>x.user===value)?.text||'Family member')+'</p>'+button('Family tree','tree')+(m.id===auth.user.id?button('Edit my profile','profile'):''));
+   if(m)return panel(m.name,profilePhoto(m.id)+'<p>'+esc(items('kinship').find(x=>x.user===value)?.text||'Family member')+'</p>'+button('Family tree','tree')+(m.id===auth.user.id?button('Edit my profile','profile'):''));
  }
  if(key==='tree'){
    const kin=new Map(items('kinship').map(x=>[x.user,x])),seen=new Set();
@@ -521,12 +543,7 @@ async function submit(formElement){
  switch(kind){
   case 'auth':
    await api('auth',{email:get('email'),password:data.get('password'),name:get('name'),invite:get('invite')});initialInvite=null;sessionStorage.removeItem('familyhood-invite');sessionStorage.removeItem('signed-out');close();await load();return;
-  case 'invite':{
-   const item=await api('circles/'+active+'/invite',{email:get('email')});
-   const url=new URL(location.pathname,location.origin);url.searchParams.set('invite',item.code);
-   panel('Invitation ready',`<p>Share this link privately with ${esc(get('email'))}. It expires in seven days.</p>${field('link','Invitation link',{value:url.href,extra:'readonly'})}`);
-   return;
-  }
+  case 'invite':return issueInvite(get('email'));
   case 'circle':
   case 'convert':{
    const out=await api('circles',{name:get('name'),joint:kind==='convert'||data.has('joint')});
@@ -536,6 +553,7 @@ async function submit(formElement){
    return;
   }
   case 'first-profile':await api('profile',{name:get('name')});active=(await api('circles',{name:get('family'),joint:false})).id;await load();return action('directory');
+  case 'profile-photo':await write('profile-photo',{media:await file()});return profile();
   case 'contact':await write('contact',{text:get('name'),phone:get('phone'),email:get('email')});return action('contacts');
   case 'kinship':await write('kinship',{text:get('relationship'),value:get('parent')});return action('tree');
   case 'profile':await api('profile',{name:get('name')});await load();break;

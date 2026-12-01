@@ -63,8 +63,8 @@ function visible(item,user){
  if(item.data.source && !visible(getItem(item.data.source),user)) return false;
  return true;
 }
-const kinds=new Set(['kinship','contact','relative-birthday','suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
-const mine=new Set(['kinship','interest','vote','response','birthday','strength','reminder']);
+const kinds=new Set(['profile-photo','kinship','contact','relative-birthday','suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
+const mine=new Set(['profile-photo','kinship','interest','vote','response','birthday','strength','reminder']);
 const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match','spotlight']);
 const lengths={'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
 const responseChoices=['In','Out','Maybe','Covered','Need babysitter','Can watch kids','Need ride','Can drive','Extra seats','Pick me up','Working','Get off late','Can leave early','Budget concerns','Remind me later'];
@@ -137,6 +137,7 @@ function itemData(circle, user, kind, input, existing){
    ensure(!result.phone || /^[+0-9(). x#-]{3,40}$/i.test(result.phone),400,'Check the phone number.');
    ensure(!result.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email),400,'Check the email address.');
  }
+ if(kind==='profile-photo')ensure(!result.key&&input.media?.startsWith('data:image/'),400,'Choose a profile photo.');
  if(kind==='kinship'){
    ensure(!result.key && result.text,400,'Describe your place in the family.');
    if(result.value){safeMember(circle,result.value);ensure(result.value!==user,400,'Choose another family member as parent.');}
@@ -289,11 +290,13 @@ async function api(req,res,url){
    const items=rows.map(row=>({...row,data:JSON.parse(row.data)})).filter(row=>visible(row,user.id)).map(row=>serialized(row,user.id)).filter(Boolean);
    return {circle,members:members(circle.id),coordinator:coordinator(circle),items};
  }
- if(req.method==='POST'&&route[2]==='invite'){
+ if(['GET','POST'].includes(req.method)&&route[2]==='invite'){
    ensure(circle.owner===user.id&&!user.demo,403,'Only a signed-in circle owner can invite members.');
+   if(req.method==='GET')return {pending:all('SELECT email,expires FROM invites WHERE circle=? AND expires>? GROUP BY email ORDER BY email',circle.id,Date.now())};
    const email=clean(input.email,254).toLowerCase();
    ensure(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),400,'Enter the invitee’s email.');
-   const code=id()+id();run('INSERT INTO invites VALUES(?,?,?,?)',hash(code),circle.id,email,Date.now()+7*day);
+   const code=id()+id();transaction(()=>{run('DELETE FROM invites WHERE circle=? AND email=?',circle.id,email);if(input.revoke!==true)run('INSERT INTO invites VALUES(?,?,?,?)',hash(code),circle.id,email,Date.now()+7*day);});
+   if(input.revoke===true)return {ok:true};
    return {code};
  }
  ensure(req.method==='POST'&&route[2]==='items',405,'Method unavailable.');
@@ -330,7 +333,7 @@ async function api(req,res,url){
    if(existing) run('UPDATE items SET data=? WHERE id=?',JSON.stringify(data),key);
    else run('INSERT INTO items VALUES(?,?,?,?,?,?)',key,circle.id,user.id,kind,JSON.stringify(data),now);
    if(input.media){
-     ensure(['feed','memory','message','spotlight','slideshow','calendar-event','milestone'].includes(kind),400,'Media is unsupported here.');
+     ensure(['profile-photo','feed','memory','message','spotlight','slideshow','calendar-event','milestone'].includes(kind),400,'Media is unsupported here.');
      const [mime,bytes]=mimeOf(input.media);
      run('INSERT INTO assets VALUES(?,?,?,?) ON CONFLICT(item) DO UPDATE SET mime=excluded.mime,contents=excluded.contents',id(),key,mime,bytes);
    }
