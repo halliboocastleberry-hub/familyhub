@@ -1,4 +1,5 @@
 import { ideas, games as catalogGames } from './catalog.js';
+import { normalizePhone, formatPhone, formatPhoneInput, initials as contactInitials } from './phone-book.js';
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const tabs = [
@@ -365,6 +366,40 @@ async function issueInvite(email){
  url.searchParams.set('invite',item.code);
  panel('Invitation ready','<p>Share privately with '+esc(email)+'. This link expires in seven days.</p>'+field('link','Invitation link',{value:url.href,extra:'readonly'})+button('Copy link','copy-invite')+(navigator.share?button('Share link','share-invite'):'')+button('View invitations','family-access','chip'));
 }
+function canEditContact(x){return mine(x)||manager();}
+function phoneBook(){
+ const contacts=items('contact').slice().sort((a,b)=>a.text.localeCompare(b.text,undefined,{sensitivity:'base'}));
+ const cards=contacts.map(x=>{
+  const number=normalizePhone(x.phone);
+  const match=[x.text,x.phone,x.email,formatPhone(x.phone)].filter(Boolean).join(' ').toLowerCase();
+  const detail=(x.phone?'<span class="contact-number">'+esc(formatPhone(x.phone))+'</span>':'')+(x.email?'<span class="contact-email">'+esc(x.email)+'</span>':'');
+  const links=(number?'<a class="contact-action" href="tel:'+esc(number)+'">Call</a><a class="contact-action" href="sms:'+esc(number)+'">Text</a>':'')+(x.email?'<a class="contact-action" href="mailto:'+esc(x.email)+'">Email</a>':'')+(canEditContact(x)?button('Edit','contact-edit:'+x.id,'contact-action'):'');
+  return '<article class="contact-card" data-contact-search="'+esc(match)+'"><div class="contact-info"><span class="contact-avatar" aria-hidden="true">'+esc(contactInitials(x.text))+'</span><div class="contact-details"><strong>'+esc(x.text)+'</strong>'+detail+'</div></div><div class="contact-actions">'+links+'</div></article>';
+ }).join('');
+ panel('Family phone book','<div class="phone-book"><div class="contact-toolbar"><label>Search contacts<input class="field" type="search" data-contact-filter placeholder="Name, phone or email"></label>'+button('+ Add contact','contact-add','button')+'</div><p data-contact-count role="status">'+contacts.length+' contacts</p><div class="contact-list">'+cards+'</div><p data-contact-empty '+(contacts.length?'hidden':'')+'>No contacts to show.</p></div>');
+}
+function contactForm(item){
+ const id=item?.id||'';
+ panel(id?'Edit contact':'Add contact',button('Back to contacts','contacts','chip')+'<p>Enter a name and at least one way to reach this person.</p>'+form('contact','<input type="hidden" name="contactId" value="'+esc(id)+'">'+field('name','Full name',{value:item?.text||'',extra:'autocomplete="name" maxlength="120"'})+field('phone','Phone number',{type:'tel',required:false,value:formatPhone(item?.phone),extra:'inputmode="tel" autocomplete="tel" aria-describedby="contact-phone-help" maxlength="40" data-contact-phone'})+'<p id="contact-phone-help">U.S. numbers need 10 digits. International numbers should start with + and country code.</p>'+field('email','Email',{type:'email',required:false,value:item?.email||'',extra:'autocomplete="email" maxlength="254"'}),id?'Save changes':'Save contact'));
+ $('dialog').querySelector('input[name="name"]')?.focus();
+}
+document.addEventListener('input',event=>{
+ const el=event.target;
+ if(el.matches('[data-contact-phone]')){
+  if(el.selectionStart===el.value.length&&!String(event.inputType||'').startsWith('delete'))el.value=formatPhoneInput(el.value);
+  el.setCustomValidity('');return;
+ }
+ if(!el.matches('[data-contact-filter]'))return;
+ const q=el.value.trim().toLowerCase(),d=q.replace(/\D/g,'');let shown=0;
+ for(const item of $('dialog').querySelectorAll('[data-contact-search]')){
+  const s=item.dataset.contactSearch;
+  item.hidden=!(s.includes(q)||(d&&/^[+\d().\s-]+$/.test(q)&&s.replace(/\D/g,'').includes(d)));
+  if(!item.hidden)shown++;
+ }
+ $('dialog').querySelector('[data-contact-count]').textContent=shown+' contacts';
+ $('dialog').querySelector('[data-contact-empty]').hidden=shown!==0;
+});
+
 async function action(key,value){
  if(key==='family-access')return familyAccess();
  if(key==='renew-invite')return issueInvite(value);
@@ -391,7 +426,13 @@ async function action(key,value){
    const roots=circle.members.filter(m=>!kin.get(m.id)?.value);
    return panel('Family tree','<h3>Gladdean &amp; William</h3><ul>'+roots.map(branch).join('')+circle.members.map(branch).join('')+'</ul>'+button('Add my family connection','profile'));
  }
- if(key==='contacts')return panel('Family phone book',items('contact').sort((a,b)=>a.text.localeCompare(b.text)).map(x=>'<article><strong>'+esc(x.text)+'</strong> '+(x.phone?'<a href="tel:'+esc(x.phone)+'">'+esc(x.phone)+'</a> ':'')+(x.email?'<a href="mailto:'+esc(x.email)+'">'+esc(x.email)+'</a>':'')+'</article>').join('')+form('contact',field('name','Name')+field('phone','Phone',{type:'tel',required:false})+field('email','Email',{type:'email',required:false}),'Add to family phone book'));
+ if(key==='contacts')return phoneBook();
+ if(key==='contact-add')return contactForm();
+ if(key==='contact-edit'){
+  const item=items('contact').find(x=>x.id===value);
+  if(!item||!canEditContact(item))throw Error('You cannot edit this contact.');
+  return contactForm(item);
+ }
  if(key==='tab')return go(value);
  if(key==='close')return close();
  if(key==='menu')return menu();
@@ -554,7 +595,13 @@ async function submit(formElement){
   }
   case 'first-profile':await api('profile',{name:get('name')});active=(await api('circles',{name:get('family'),joint:false})).id;await load();return action('directory');
   case 'profile-photo':await write('profile-photo',{media:await file()});return profile();
-  case 'contact':await write('contact',{text:get('name'),phone:get('phone'),email:get('email')});return action('contacts');
+ case 'contact':{
+  const raw=get('phone'),phone=normalizePhone(raw);
+  if(raw&&!phone){const input=formElement.elements.phone;input.setCustomValidity('Enter a valid 10-digit U.S. number or an international number beginning with +.');input.reportValidity();return;}
+  if(!phone&&!get('email'))throw Error('Enter a phone number or email.');
+  await write('contact',{...(get('contactId')?{id:get('contactId')}:{}),text:get('name'),phone:phone||'',email:get('email')});
+  return action('contacts');
+ }
   case 'kinship':await write('kinship',{text:get('relationship'),value:get('parent')});return action('tree');
   case 'profile':await api('profile',{name:get('name')});await load();break;
   case 'relative-birthday':await write('relative-birthday',{text:get('name'),value:get('month').padStart(2,'0')+'-'+get('day').padStart(2,'0')});return birthdaysPanel();

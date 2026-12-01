@@ -1,3 +1,4 @@
+import { normalizePhone } from './public/phone-book.js';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
@@ -65,7 +66,7 @@ function visible(item,user){
 }
 const kinds=new Set(['profile-photo','kinship','contact','relative-birthday','suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
 const mine=new Set(['profile-photo','kinship','interest','vote','response','birthday','strength','reminder']);
-const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match','spotlight']);
+const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match','spotlight','contact']);
 const lengths={'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
 const responseChoices=['In','Out','Maybe','Covered','Need babysitter','Can watch kids','Need ride','Can drive','Extra seats','Pick me up','Working','Get off late','Can leave early','Budget concerns','Remind me later'];
 const expressions=['Hug','Proud of you','Thinking of you','Miss you','No hard feelings','Let’s talk'];
@@ -134,7 +135,9 @@ function itemData(circle, user, kind, input, existing){
    result.phone=clean(input.phone,40);
    result.email=clean(input.email,254);
    ensure(result.text && (result.phone || result.email),400,'Enter a name and a phone number or email.');
-   ensure(!result.phone || /^[+0-9(). x#-]{3,40}$/i.test(result.phone),400,'Check the phone number.');
+   const phone=normalizePhone(result.phone);
+   ensure(!result.phone||phone,400,'Enter a valid 10-digit U.S. number or an international number beginning with +.');
+   result.phone=phone||'';
    ensure(!result.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email),400,'Check the email address.');
  }
  if(kind==='profile-photo')ensure(!result.key&&input.media?.startsWith('data:image/'),400,'Choose a profile photo.');
@@ -315,7 +318,7 @@ async function api(req,res,url){
  }
  if(existing){
    ensure(editable.has(kind),403,'This entry cannot be edited.');
-   const manager=(circle.owner===user.id||coordinator(circle)===user.id)&&['claim','settings','decision','pin'].includes(kind);
+   const manager=(circle.owner===user.id||coordinator(circle)===user.id)&&['claim','settings','decision','pin','contact'].includes(kind);
    const recipient=kind==='match'&&existing.data.recipient===user.id;
    const assignee=kind==='claim'&&input.remove&&existing.data.assignee===user.id;
    ensure(existing.user===user.id||manager||recipient||assignee,403,'Only the owner of this entry can change it.');
