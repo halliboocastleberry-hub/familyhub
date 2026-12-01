@@ -63,7 +63,7 @@ function visible(item,user){
  if(item.data.source && !visible(getItem(item.data.source),user)) return false;
  return true;
 }
-const kinds=new Set(['suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
+const kinds=new Set(['relative-birthday','suggestion','interest','vote','task','claim','decision','settings','thread','message','response','feed','reaction','comment','pin','memory','birthday','reminder','match','expression','venture','strength','pledge','opportunity','project-message','slideshow','milestone','spotlight','calendar-event']);
 const mine=new Set(['interest','vote','response','birthday','strength','reminder']);
 const editable=new Set([...mine,'claim','settings','decision','reaction','pin','match','spotlight']);
 const lengths={'project-message':2500,match:250,reminder:120,suggestion:160,task:160,message:2500,feed:4000,comment:2000,memory:2000,expression:120,venture:1500,opportunity:1500,thread:90};
@@ -125,6 +125,11 @@ function itemData(circle, user, kind, input, existing){
  if(kind==='pin') ensure(circle.owner===user||coordinator(circle)===user,403,'Only the coordinator can pin posts.');
  if(kind==='feed'){result.value=['Update','Milestone','Birth','Health & Prayer','Event'].includes(result.value)?result.value:'Update';}
  if(kind==='memory') ensure(albumTypes.includes(result.value),400,'Choose an album.');
+ if(kind==='relative-birthday'){
+   ensure(circle.owner===user||coordinator(circle)===user,403,'Only a family organizer can add a relative.');
+   const day=new Date('2000-'+result.value+'T12:00:00Z');
+   ensure(result.text && /^\d{2}-\d{2}$/.test(result.value) && Number.isFinite(day.getTime()) && day.toISOString().slice(5,10)===result.value,400,'Enter a name and valid month and day.');
+ }
  if(kind==='birthday'){ensure(date(result.value),400,'Enter a valid birthday.');result.shared=!!input.shared;result.notify=!!input.notify;}
  if(kind==='reminder'){ensure(date(result.value),400,'Choose a reminder date.');result.audience=[user];}
  if(kind==='strength'){ensure(Array.isArray(input.values),400,'Select strengths.');result.values=input.values.map(value=>clean(value,50)).slice(0,24);result.shared=!!input.shared;}
