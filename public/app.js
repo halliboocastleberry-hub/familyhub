@@ -141,19 +141,31 @@ function projectRoom(){
  if(project)return action('venture',project.id);
  panel('Big Glat BBQ & Catering',`<div class="project-intro"><h3>Building our family business</h3><p>A family project inspired by Gladdean and Granddad. Contribute time, equipment, supplies or a pledge.</p><p><strong>bigglatbbq.com</strong> · Website in preparation.</p></div>${form('start-big-glat','<p>Create the project in this family circle.</p>','Start family project')}`);
 }
+function familyBirthdays(){
+ const members=items('birthday').filter(x=>x.shared||mine(x)).map(x=>({name:named(x.user),day:x.value.slice(5)}));
+ const relatives=items('relative-birthday').map(x=>({name:x.text,day:x.value}));
+ return members.concat(relatives).sort((a,b)=>a.day.localeCompare(b.day)||a.name.localeCompare(b.name));
+}
 function birthdaysPanel(){
- const all=items('birthday').filter(x=>x.shared||mine(x));panel('Family birthdays',`<p>Celebrate each other.</p>${all.map(x=>`<p>${esc(named(x.user))} · ${dateLabel(x.value)}</p>`).join('')||'<p>No birthdays added yet.</p>'}${button('Add my birthday','profile','button full')}`);
+ const birthdays=familyBirthdays();
+ const months=Array.from({length:12},(_,index)=>new Date(2000,index,1).toLocaleString(undefined,{month:'long'}));
+ const directory=months.map((month,index)=>{
+  const entries=birthdays.filter(x=>Number(x.day.slice(0,2))===index+1);
+  return entries.length ? '<section><h3>'+esc(month)+'</h3>'+entries.map(x=>'<p>'+Number(x.day.slice(3))+' · '+esc(x.name)+'</p>').join('')+'</section>' : '';
+ }).join('');
+ const add=circle.circle.owner===auth.user.id ? form('relative-birthday',field('name','Relative or friend’s name')+field('month','Month (1–12)',{type:'number',extra:'min="1" max="12"'})+field('day','Day',{type:'number',extra:'min="1" max="31"'}),'Add family birthday') : '';
+ panel('Family birthdays',button('My birthday settings','profile','chip')+(directory||'<p>No birthdays added yet.</p>')+add);
 }
 function homeView(){
  const slides=[...items('slideshow'),...items('spotlight').filter(x=>['gladdean','granddad'].includes(x.key)).map(x=>({...x,text:x.key==='gladdean'?'Gladdean':'Granddad'}))].filter(x=>x.media?.mime.startsWith('image/'));
  const index=((slideIndex%(slides.length+1))+(slides.length+1))%(slides.length+1),slide=index?slides[index-1]:null,banner=items('spotlight').find(x=>x.key==='banner');
  const upcoming=settings('date'),project=items('venture').find(x=>x.text.toLowerCase().includes('big glat')),pledges=project?items('pledge').filter(x=>x.source===project.id):[];
  const events=items('calendar-event').filter(x=>x.value>=dateKey(new Date())).sort((a,b)=>a.value.localeCompare(b.value));
- const births=items('birthday').filter(x=>(x.shared||mine(x))&&Number(x.value.slice(5,7))===new Date().getMonth()+1);
+ const births=familyBirthdays().filter(x=>Number(x.day.slice(0,2))===new Date().getMonth()+1);
  const nav=[['Home','tab:home','⌂'],['Family Feed','feed-jump','▤'],['Family Chats','tab:tap-in','☏'],['Schedule Up','schedule','▦'],['Votes & Plans','tab:plan','☑'],['Events','schedule','✦'],['Birthdays','birthdays','♔'],['Memories','scrapbook','▧'],['Fun Room','tab:fun','◉'],['Skills & Business','ventures','▣'],['Big Glat Project','big-glat','♨'],['Contributions','big-glat','♥'],['Family Library','scrapbook','▤'],['Legacy Land','legacy','♧'],['Settings','menu','⚙']];
  const tiles=[['📷','Create a Post','post'],['▧','Upload Photos','post-photo','red'],['▶','Share a Video','post-video','red'],['▦','Update Calendar','schedule'],['▥','Start a Vote','round:0'],['✧','Plan an Event','tab:plan','orange'],['♥','Contribute','big-glat','red'],['▧','Add to Slideshow','add-slide']];
  const eventRow=(name,date,action,icon='▦')=>`<button class="event-line" data-action="${esc(action)}"><span class="event-date">${date?esc(new Date(date+'T12:00').toLocaleDateString('en-US',{month:'short'}).toUpperCase()):'TBD'}<b>${date?esc(date.slice(-2)):'–'}</b></span><span class="event-icon">${icon}</span><span><strong>${esc(name)}</strong><small>${date?esc(dateLabel(date)):'Date to be confirmed'}</small></span><b>›</b></button>`;
- return `<div class="social-layout mockup-layout"><aside class="social-sidebar"><nav aria-label="Family shortcuts">${nav.map(([n,k,i],idx)=>socialNav(n,k,i,idx===0)).join('')}</nav><button class="missy-dock" data-action="missy"><span>🧠</span><span><b>Missy</b><small>Family Assistant</small></span><span>🎙</span></button></aside><div class="social-main"><section class="family-slideshow bbq-banner ${!slide&&banner?.approvedBanner?'original-banner':''}" aria-label="Family slideshow">${slide?`<img src="${esc(slide.media.url)}" alt="${esc(slide.text)}"><div class="slide-copy"><h2>${esc(slide.text)}</h2><p>Shared by ${esc(named(slide.user))}</p></div>`:banner?.media?`<img class="custom-banner" src="${esc(banner.media.url)}" alt="Big Glat BBQ & Catering"><button class="banner-cta" data-action="big-glat">View Project ›</button>`:`<div class="bbq-glow" aria-hidden="true"></div><div class="slide-copy default-bbq"><span class="flame-mark">♨</span><h2>BIG GLAT</h2><p>BARBECUE &amp; CATERING</p><em>Building Our Family Business</em>${button('View Project ›','big-glat','button gold')}</div>`}<div class="slide-controls">${button('‹','slide:prev','chip','aria-label="Previous slide"')}${button('›','slide:next','chip','aria-label="Next slide"')}</div><div class="slide-dots">${Array.from({length:slides.length+1},(_,i)=>`<button data-action="slide-to:${i}" class="${i===index?'selected':''}" aria-label="Slide ${i+1}"></button>`).join('')}</div>${circle.circle.owner===auth.user.id?button('Change banner','spotlight:banner','banner-edit'):''}</section><section class="quick-actions" aria-label="Quick actions">${tiles.map(t=>actionTile(...t)).join('')}</section><div class="feed-events"><section class="panel timeline" id="family-timeline"><div class="bar spread"><h2>▤ Family Feed</h2><div class="chips feed-filters">${['All','Updates','Photos','Videos','Events','Projects'].map(x=>chip(x,'feed-filter:'+x,feedFilter===x)).join('')}</div></div>${feedFilter==='Projects'?`<div class="feed-empty"><h3>Big Glat — Family Project</h3><p>See family ventures and contributions.</p>${button('Open project','big-glat','button gold')}</div>`:feedView()}</section><section class="panel upcoming-card"><div class="bar spread"><h2>▦ Upcoming Events</h2>${button('View All ›','schedule','link')}</div>${events.slice(0,4).map(x=>eventRow(x.text,x.value,'calendar-day:'+x.value)).join('')}${eventRow(upcoming?eventName():'Family planning',upcoming,'schedule','🎄')}${button('＋ Add Event to Schedule Up','schedule','button full calendar-cta')}</section></div></div><aside class="social-right">${legacySpotlight()}<section class="panel birthday-card"><div class="bar spread"><h2>♔ Birthdays This Month</h2>${button('View All ›','birthdays','link')}</div>${births.map(x=>`<div class="birthday-row"><span>🎁</span><strong>${esc(named(x.user))}</strong><span>${esc(x.value.slice(5))}</span></div>`).join('')||'<p class="muted">Add your family birthdays.</p>'}</section><section class="panel project-card"><h2>🔥 Big Glat — Family Project</h2><div class="bar spread"><span>Family contributions</span><b>${pledges.length}</b></div><div class="progress-track"><span style="width:${Math.min(100,pledges.length*10)}%"></span></div><p>Help us launch Big Glat BBQ &amp; Catering!</p>${button('Contribute Now ›','big-glat','button gold full')}</section></aside><section class="project-dock"><h2>Project<br>Quick Access</h2>${[['♨','Big Glat Project','big-glat','red'],['♥','Contributions','big-glat','orange'],['▦','Schedule Up','schedule'],['▧','Scrapbook','scrapbook','green'],['♧','Legacy Land','legacy'],['▤','Family Timeline','timeline','orange'],['♔','Birthdays','birthdays'],['✧','Idea Room','tab:ideas','orange']].map(t=>actionTile(...t)).join('')}</section></div>`;
+ return `<div class="social-layout mockup-layout"><aside class="social-sidebar"><nav aria-label="Family shortcuts">${nav.map(([n,k,i],idx)=>socialNav(n,k,i,idx===0)).join('')}</nav><button class="missy-dock" data-action="missy"><span>🧠</span><span><b>Missy</b><small>Family Assistant</small></span><span>🎙</span></button></aside><div class="social-main"><section class="family-slideshow bbq-banner ${!slide&&banner?.approvedBanner?'original-banner':''}" aria-label="Family slideshow">${slide?`<img src="${esc(slide.media.url)}" alt="${esc(slide.text)}"><div class="slide-copy"><h2>${esc(slide.text)}</h2><p>Shared by ${esc(named(slide.user))}</p></div>`:banner?.media?`<img class="custom-banner" src="${esc(banner.media.url)}" alt="Big Glat BBQ & Catering"><button class="banner-cta" data-action="big-glat">View Project ›</button>`:`<div class="bbq-glow" aria-hidden="true"></div><div class="slide-copy default-bbq"><span class="flame-mark">♨</span><h2>BIG GLAT</h2><p>BARBECUE &amp; CATERING</p><em>Building Our Family Business</em>${button('View Project ›','big-glat','button gold')}</div>`}<div class="slide-controls">${button('‹','slide:prev','chip','aria-label="Previous slide"')}${button('›','slide:next','chip','aria-label="Next slide"')}</div><div class="slide-dots">${Array.from({length:slides.length+1},(_,i)=>`<button data-action="slide-to:${i}" class="${i===index?'selected':''}" aria-label="Slide ${i+1}"></button>`).join('')}</div>${circle.circle.owner===auth.user.id?button('Change banner','spotlight:banner','banner-edit'):''}</section><section class="quick-actions" aria-label="Quick actions">${tiles.map(t=>actionTile(...t)).join('')}</section><div class="feed-events"><section class="panel timeline" id="family-timeline"><div class="bar spread"><h2>▤ Family Feed</h2><div class="chips feed-filters">${['All','Updates','Photos','Videos','Events','Projects'].map(x=>chip(x,'feed-filter:'+x,feedFilter===x)).join('')}</div></div>${feedFilter==='Projects'?`<div class="feed-empty"><h3>Big Glat — Family Project</h3><p>See family ventures and contributions.</p>${button('Open project','big-glat','button gold')}</div>`:feedView()}</section><section class="panel upcoming-card"><div class="bar spread"><h2>▦ Upcoming Events</h2>${button('View All ›','schedule','link')}</div>${events.slice(0,4).map(x=>eventRow(x.text,x.value,'calendar-day:'+x.value)).join('')}${eventRow(upcoming?eventName():'Family planning',upcoming,'schedule','🎄')}${button('＋ Add Event to Schedule Up','schedule','button full calendar-cta')}</section></div></div><aside class="social-right">${legacySpotlight()}<section class="panel birthday-card"><div class="bar spread"><h2>♔ Birthdays This Month</h2>${button('View All ›','birthdays','link')}</div>${births.map(x=>`<div class="birthday-row"><span>🎁</span><strong>${esc(x.name)}</strong><span>${esc(x.day)}</span></div>`).join('')||'<p class="muted">Add your family birthdays.</p>'}</section><section class="panel project-card"><h2>🔥 Big Glat — Family Project</h2><div class="bar spread"><span>Family contributions</span><b>${pledges.length}</b></div><div class="progress-track"><span style="width:${Math.min(100,pledges.length*10)}%"></span></div><p>Help us launch Big Glat BBQ &amp; Catering!</p>${button('Contribute Now ›','big-glat','button gold full')}</section></aside><section class="project-dock"><h2>Project<br>Quick Access</h2>${[['♨','Big Glat Project','big-glat','red'],['♥','Contributions','big-glat','orange'],['▦','Schedule Up','schedule'],['▧','Scrapbook','scrapbook','green'],['♧','Legacy Land','legacy'],['▤','Family Timeline','timeline','orange'],['♔','Birthdays','birthdays'],['✧','Idea Room','tab:ideas','orange']].map(t=>actionTile(...t)).join('')}</section></div>`;
 }
 const ideaTitle='Pajamas, Pancakes & Presents';
 const paintTitle='Sip & Paint';
@@ -235,7 +247,7 @@ function chatView(){
  ${!publicChat||otherTypes.length?`<section class="panel"><h2>${esc(chat)}</h2>${otherTypes.map(item=>row(item.text,'thread:'+item.id,'💬',item.id===thread?'Open':'')).join('')}${button('New chat','new-chat','chip')}</section>`:''}
  ${activeThread?`<p class="muted">${activeThread.members.map(named).map(esc).join(' · ')}</p>`:''}
  ${publicChat||activeThread?`<div class="thread">${visibleMessages.reverse().map(item=>`<article class="bubble ${mine(item)?'mine':''}"><strong>${esc(named(item.user))}</strong> <small>${time(item.created)}</small><p>${esc(item.text)}</p>${media(item)}${item.media?button('Save to Memories','save-memory:'+item.id,'chip'):''}</article>`).join('')||(auth.user.demo&&chat==='Family Chat'&&!thread?sampleChat():'<p class="empty">Start the conversation.</p>')}</div>
- <form class="composer" data-form="message"><input class="field" name="text" aria-label="Message" placeholder="Type a message…" maxlength="2500" required><button class="button">Send</button>${button('＋','attach','chip','aria-label="Attach media"')}</form>
+ <form class="composer" data-form="message"><input class="field" name="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" aria-label="Message" placeholder="Type a message…" maxlength="2500" required>${draftTools()}<button class="button">Send</button>${button('＋','attach','chip','aria-label="Attach media"')}</form>
  <div class="chips section">${button('Quick Responses','responses','chip')}${button('Expressions','expressions','chip')}${button('Lost in Translation','clarify','chip')}${button('Match offers & needs','matches','chip')}</div>`:''}
  ${items('expression').length?`<section class="panel"><h2>Expressions</h2>${items('expression').map(item=>`<p>${esc(named(item.user))} · ${esc(item.text)}</p>`).join('')}</section>`:''}
  ${items('match').map(item=>`<div class="panel"><p>${esc(item.text)} · ${esc(item.accepted?'Confirmed':'Awaiting confirmation')}</p>${!mine(item)&&!item.accepted?button('Confirm match','confirm-match:'+item.id,'chip'):''}</div>`).join('')}`;
@@ -460,7 +472,7 @@ async function action(key,value){
 function hidden(name,value){return `<input type="hidden" name="${name}" value="${esc(value)}">`;}
 function postPanel(value='',mode=''){
  const accept=mode==='photo'?'image/*':mode==='video'?'video/mp4,video/webm':'image/*,video/mp4,video/webm';
- panel('Share with your family',`<form data-form="feed" class="social-composer"><textarea class="field" aria-label="Your post" name="text" placeholder="What’s happening with the family?" maxlength="4000">${esc(value)}</textarea><div class="chips post-types">${['Update','Milestone','Birth','Health & Prayer','Event'].map((type,i)=>`<label class="post-type"><input type="radio" name="type" value="${esc(type)}" ${i===0?'checked':''}>${esc(type)}</label>`).join('')}</div>${friendlyMedia(accept,mode==='photo'?'Select a photo':mode==='video'?'Select a video':'Add photo or video')}<details><summary>Sharing privacy</summary>${audienceControls()}</details><button class="button full">Share with family</button></form>`);
+ panel('Share with your family',`<form data-form="feed" class="social-composer"><textarea class="field" spellcheck="true" autocorrect="on" autocapitalize="sentences" aria-label="Your post" name="text" placeholder="What’s happening with the family?" maxlength="4000">${esc(value)}</textarea>${draftTools()}<div class="chips post-types">${['Update','Milestone','Birth','Health & Prayer','Event'].map((type,i)=>`<label class="post-type"><input type="radio" name="type" value="${esc(type)}" ${i===0?'checked':''}>${esc(type)}</label>`).join('')}</div>${friendlyMedia(accept,mode==='photo'?'Select a photo':mode==='video'?'Select a video':'Add photo or video')}<details><summary>Sharing privacy</summary>${audienceControls()}</details><button class="button full">Share with family</button></form>`);
 }
 async function push(enable){
  if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))throw Error('Push is unavailable in this browser.');
@@ -505,6 +517,7 @@ async function submit(formElement){
    return;
   }
   case 'profile':await api('profile',{name:get('name')});await load();break;
+  case 'relative-birthday':await write('relative-birthday',{text:get('name'),value:get('month').padStart(2,'0')+'-'+get('day').padStart(2,'0')});return birthdaysPanel();
   case 'birthday':await write('birthday',{value:get('date'),shared:data.has('shared'),notify:data.has('notify')});break;
   case 'schedule':
    await write('settings',{key:'event',value:get('name')});
@@ -587,3 +600,77 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
 load().catch(error=>{render();notice(error.message);});
 setInterval(()=>{if(active&&!document.hidden)refresh(true).catch(()=>{});},5000);
+
+function draftTools() {
+ return '<div class="draft-tools"><button type="button" class="chip" data-dictate aria-pressed="false">🎙 Dictate</button> <span data-suggestions aria-label="Word suggestions"></span><span role="status" data-voice-status></span></div>';
+}
+
+const draftWords = 'about afternoon album amazing another anyone around barbecue beautiful because birthday bring bringing celebrate celebration children coming congratulations dinner everyone family favorite gathering grandparents happy heading looking memories memory morning pictures please reunion Saturday Sunday thanks Thanksgiving together tomorrow tonight weekend welcome wonderful yesterday'.split(' ');
+document.addEventListener('input', event => {
+ const field = event.target;
+ const box = field.form?.querySelector('[data-suggestions]');
+ if (!box || field.name !== 'text') return;
+ box.replaceChildren();
+ const prefix = field.value.slice(0, field.selectionStart).match(/[a-z]+$/i)?.[0];
+ if (!prefix || prefix.length < 2 || /[a-z]/i.test(field.value.charAt(field.selectionStart))) return;
+ for (const word of draftWords.filter(w => w.startsWith(prefix.toLowerCase()) && w.length > prefix.length).slice(0,3)) {
+  const choice = document.createElement('button');
+  choice.type = 'button';
+  choice.className = 'chip';
+  choice.textContent = word;
+  const end = field.selectionStart;
+  choice.onclick = () => {
+   if (field.value.slice(end-prefix.length,end) !== prefix) return;
+   const completion = word.slice(prefix.length) + ' ';
+   if (field.maxLength >= 0 && field.value.length + completion.length > field.maxLength) return;
+   field.setRangeText(completion,end,end,'end');
+   box.replaceChildren();
+   field.focus();
+  };
+  box.append(choice);
+ }
+});
+
+let activeDictation;
+document.addEventListener('click', event => {
+ const mic = event.target.closest('[data-dictate]');
+ if (!mic) return;
+ const field = mic.form.elements.namedItem('text');
+ const status = mic.parentElement.querySelector('[data-voice-status]');
+ if (activeDictation) { activeDictation.stop(); return; }
+ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+ if (!Recognition) {
+  field.focus();
+  status.textContent = 'Use your keyboard microphone to dictate.';
+  return;
+ }
+ const recognition = new Recognition();
+ recognition.lang = document.documentElement.lang || 'en-US';
+ recognition.onresult = e => {
+  if (!field.isConnected || !mic.isConnected) return;
+  const start = field.selectionStart;
+  const gap = start && !/\s/.test(field.value[start-1]) ? ' ' : '';
+  const spoken = gap + e.results[e.resultIndex][0].transcript;
+  if (field.maxLength >= 0 && field.value.length - (field.selectionEnd-start) + spoken.length > field.maxLength) {
+   status.textContent = 'That phrase exceeds the draft length.';
+   return;
+  }
+  field.setRangeText(spoken,start,field.selectionEnd,'end');
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  status.textContent = 'Draft updated.';
+ };
+ recognition.onerror = () => {status.textContent = 'Dictation unavailable. You can use the keyboard microphone.';};
+ recognition.onend = () => {
+  activeDictation = null;
+  mic.setAttribute('aria-pressed','false');
+  mic.textContent = '🎙 Dictate';
+  if (status.textContent === 'Listening…') status.textContent = '';
+ };
+ try {
+  recognition.start();
+  activeDictation = recognition;
+  mic.textContent = 'Stop dictation';
+  mic.setAttribute('aria-pressed','true');
+  status.textContent = 'Listening…';
+ } catch { status.textContent = 'Microphone unavailable.'; }
+});
